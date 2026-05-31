@@ -8,6 +8,7 @@ const API_URL = import.meta.env.VITE_API_URL ||
 const sections = [
   { id: "overview", icon: "OV", label: "Overview" },
   { id: "inventory", icon: "IN", label: "Components" },
+  { id: "revenue", icon: "RV", label: "Revenue" },
   { id: "finance", icon: "AC", label: "Accounting" },
   { id: "investments", icon: "IV", label: "Investment" },
   { id: "billing", icon: "BL", label: "Billing" },
@@ -33,10 +34,10 @@ const staffRoleOptions = [
 
 const sectionAccessByRole = {
   admin: sections.map((section) => section.id),
-  manager: ["inventory", "finance", "investments", "billing", "projects", "notes", "team", "staffTracking", "salary", "tasks"],
-  Investor: ["overview", "finance", "investments"],
-  "Account Staff": ["inventory", "finance", "investments", "billing", "staffTracking", "salary", "tasks"],
-  Accountant: ["inventory", "finance", "investments", "billing", "staffTracking", "salary", "tasks"],
+  manager: ["revenue", "inventory", "finance", "investments", "billing", "projects", "notes", "team", "staffTracking", "salary", "tasks"],
+  Investor: ["overview", "revenue", "finance", "investments"],
+  "Account Staff": ["revenue", "inventory", "finance", "investments", "billing", "staffTracking", "salary", "tasks"],
+  Accountant: ["revenue", "inventory", "finance", "investments", "billing", "staffTracking", "salary", "tasks"],
   Trainer: ["inventory", "projects", "notes", "team", "staffTracking", "tasks"],
   Freelancer: ["inventory", "projects", "notes", "team", "tasks"],
   Internship: ["projects", "notes", "team", "staffTracking", "tasks"],
@@ -222,6 +223,153 @@ function TrendChart({ title, data }) {
         )}
       </div>
     </SectionCard>
+  );
+}
+
+function RevenueDashboard({ data, viewMode, setViewMode }) {
+  const { monthKeys, companyMonthly, combinedMonthly } = data;
+
+  // Short month label e.g. "2025-01" → "Jan '25"
+  function shortMonth(key) {
+    const [y, m] = key.split("-");
+    const label = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(m) - 1];
+    return `${label} '${y.slice(2)}`;
+  }
+
+  function currency(n) {
+    return "₹" + Math.round(n).toLocaleString("en-IN");
+  }
+
+  const activeMonths = viewMode === "combined"
+    ? combinedMonthly
+    : (companyMonthly.find((c) => String(c.id) === String(viewMode))?.months || []);
+
+  const maxIncome = Math.max(1, ...activeMonths.map((m) => m.income));
+  const maxExpense = Math.max(1, ...activeMonths.map((m) => m.expense));
+  const maxBar = Math.max(maxIncome, maxExpense);
+
+  const totalIncome = activeMonths.reduce((s, m) => s + m.income, 0);
+  const totalExpense = activeMonths.reduce((s, m) => s + m.expense, 0);
+  const totalProfit = totalIncome - totalExpense;
+
+  // Best month by income
+  const bestMonth = [...activeMonths].sort((a, b) => b.income - a.income)[0];
+
+  return (
+    <div className="section-stack">
+      {/* Tabs */}
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+        <button
+          type="button"
+          className={viewMode === "combined" ? "filter-btn active" : "filter-btn"}
+          onClick={() => setViewMode("combined")}
+        >
+          All Companies
+        </button>
+        {companyMonthly.map((company) => (
+          <button
+            key={company.id}
+            type="button"
+            className={String(viewMode) === String(company.id) ? "filter-btn active" : "filter-btn"}
+            onClick={() => setViewMode(String(company.id))}
+          >
+            {company.name}
+          </button>
+        ))}
+      </div>
+
+      {/* Stat cards */}
+      <div className="stat-grid">
+        <div className="stat-card">
+          <span>Total Income</span>
+          <strong>{currency(totalIncome)}</strong>
+        </div>
+        <div className="stat-card">
+          <span>Total Expense</span>
+          <strong>{currency(totalExpense)}</strong>
+        </div>
+        <div className="stat-card accent">
+          <span>Net Profit</span>
+          <strong>{currency(totalProfit)}</strong>
+        </div>
+        <div className="stat-card">
+          <span>Best Month</span>
+          <strong>{bestMonth ? shortMonth(bestMonth.month) : "—"}</strong>
+        </div>
+      </div>
+
+      {/* Bar chart — last 12 months */}
+      <SectionCard title="Monthly Income vs Expense" kicker="Last 12 months">
+        <div className="chart-list">
+          {activeMonths.map((entry) => (
+            <div key={entry.month} className="chart-row">
+              <div className="chart-labels">
+                <strong>{shortMonth(entry.month)}</strong>
+                <span>
+                  Income {currency(entry.income)} / Expense {currency(entry.expense)}
+                  {entry.profit >= 0
+                    ? <span style={{ color: "var(--color-success, #1a6b2a)", marginLeft: "6px" }}>+{currency(entry.profit)}</span>
+                    : <span style={{ color: "var(--color-danger, #c0392b)", marginLeft: "6px" }}>{currency(entry.profit)}</span>
+                  }
+                </span>
+              </div>
+              <div className="chart-bars">
+                <div className="chart-bar-track">
+                  <div
+                    className="chart-bar profit"
+                    style={{ width: `${(entry.income / maxBar) * 100}%` }}
+                    title={currency(entry.income)}
+                  />
+                </div>
+                <div className="chart-bar-track">
+                  <div
+                    className="chart-bar expense"
+                    style={{ width: `${(entry.expense / maxBar) * 100}%` }}
+                    title={currency(entry.expense)}
+                  />
+                </div>
+              </div>
+            </div>
+          ))}
+          {activeMonths.length === 0 && (
+            <div className="task-empty">No revenue data for this period.</div>
+          )}
+        </div>
+        <div style={{ display: "flex", gap: "16px", marginTop: "12px", fontSize: "13px" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <span style={{ width: "12px", height: "12px", borderRadius: "2px", background: "var(--chart-profit, #2e6da4)", display: "inline-block" }} />
+            Income
+          </span>
+          <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+            <span style={{ width: "12px", height: "12px", borderRadius: "2px", background: "var(--chart-expense, #c0392b)", display: "inline-block" }} />
+            Expense
+          </span>
+        </div>
+      </SectionCard>
+
+      {/* Per-company all-time breakdown — only show in combined view */}
+      {viewMode === "combined" && (
+        <SectionCard title="Company Breakdown — All Time" kicker="Revenue per company">
+          <div className="company-overview-grid">
+            {companyMonthly.map((company) => (
+              <article key={company.id} className="company-overview-card">
+                <div className="company-overview-head">
+                  <div>
+                    <p className="kicker">All Time</p>
+                    <h3>{company.name}</h3>
+                  </div>
+                </div>
+                <div className="company-overview-metrics">
+                  <div><span>Income</span><strong>{currency(company.allTime.income)}</strong></div>
+                  <div><span>Expense</span><strong>{currency(company.allTime.expense)}</strong></div>
+                  <div><span>Profit</span><strong style={{ color: company.allTime.profit >= 0 ? "var(--color-success, #1a6b2a)" : "var(--color-danger, #c0392b)" }}>{currency(company.allTime.profit)}</strong></div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </SectionCard>
+      )}
+    </div>
   );
 }
 
@@ -690,6 +838,8 @@ export default function App() {
   const [finance, setFinance] = useState([]);
   const [financeSummary, setFinanceSummary] = useState(null);
   const [financeSearchDate, setFinanceSearchDate] = useState("");
+  const [revenueSummary, setRevenueSummary] = useState(null);
+  const [revenueViewMode, setRevenueViewMode] = useState("combined"); // "combined" | company id
   const [investments, setInvestments] = useState([]);
   const [billing, setBilling] = useState([]);
   const [investorTransactions, setInvestorTransactions] = useState([]);
@@ -845,12 +995,13 @@ export default function App() {
 
     try {
       if (isInvestor) {
-        const [companyRows, overviewData, financeRows, financeTotals, investmentRows] = await Promise.all([
+        const [companyRows, overviewData, financeRows, financeTotals, investmentRows, revSummary] = await Promise.all([
           api("/companies"),
           api("/overview"),
           api("/finance"),
           api("/finance/summary"),
-          api("/investments")
+          api("/investments"),
+          api("/revenue-summary")
         ]);
 
         setCompanies(companyRows);
@@ -858,6 +1009,7 @@ export default function App() {
         setFinance(financeRows);
         setFinanceSummary(financeTotals);
         setInvestments(investmentRows);
+        setRevenueSummary(revSummary);
         setBilling([]);
         setInventory([]);
         setProjects([]);
@@ -919,21 +1071,24 @@ export default function App() {
       setTasks(baseRequests[10]);
 
       if (canViewFinance) {
-        const [financeRows, financeTotals, investmentRows, billingRows] = await Promise.all([
+        const [financeRows, financeTotals, investmentRows, billingRows, revSummary] = await Promise.all([
           api("/finance"),
           api("/finance/summary"),
           api("/investments"),
-          canEditFinance ? api("/billing") : Promise.resolve([])
+          canEditFinance ? api("/billing") : Promise.resolve([]),
+          api("/revenue-summary")
         ]);
         setFinance(financeRows);
         setFinanceSummary(financeTotals);
         setInvestments(investmentRows);
         setBilling(billingRows);
+        setRevenueSummary(revSummary);
       } else {
         setFinance([]);
         setFinanceSummary(null);
         setInvestments([]);
         setBilling([]);
+        setRevenueSummary(null);
       }
 
       if (role === "admin") {
@@ -1790,6 +1945,18 @@ export default function App() {
               onEdit={(data) => handleAction("PUT", `/inventory/${data.id}`, data)}
               onDelete={(id) => handleAction("DELETE", `/inventory/${id}`)}
             />
+          </SectionCard>
+        ) : null}
+
+        {activeSection === "revenue" && revenueSummary ? (
+          <RevenueDashboard
+            data={revenueSummary}
+            viewMode={revenueViewMode}
+            setViewMode={setRevenueViewMode}
+          />
+        ) : activeSection === "revenue" ? (
+          <SectionCard title="Revenue Summary" kicker="Loading...">
+            <p className="muted-copy">Fetching revenue data…</p>
           </SectionCard>
         ) : null}
 

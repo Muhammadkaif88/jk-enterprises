@@ -16,6 +16,7 @@ import { investmentsRouter } from "./routes/investments.js";
 import { recycleBinRouter } from "./routes/recycleBin.js";
 import { adminRouter } from "./routes/admin.js";
 import { salaryRouter } from "./routes/salary.js";
+import { revenueSummaryRouter } from "./routes/revenueSummary.js";
 import { readDb, writeDb, initDb, pendingWrites } from "./data/store.js";
 
 const app = express();
@@ -86,6 +87,7 @@ app.use("/api/investments", investmentsRouter);
 app.use("/api/recycle-bin", recycleBinRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/salaries", salaryRouter);
+app.use("/api/revenue-summary", revenueSummaryRouter);
 
 // Auto-cleanup function - runs every 24 hours
 function runAutoCleanup() {
