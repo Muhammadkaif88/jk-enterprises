@@ -211,6 +211,16 @@ billingRouter.delete("/:id", authorize("technician"), (req, res) => {
   bill.isDeleted = true;
   bill.deletedAt = new Date().toISOString();
   bill.deletedBy = req.body.email || "system";
+  
+  if (bill.financeLogId) {
+    const financeLog = db.finance.find(f => f.id === bill.financeLogId);
+    if (financeLog) {
+      financeLog.isDeleted = true;
+      financeLog.deletedAt = bill.deletedAt;
+      financeLog.deletedBy = bill.deletedBy;
+    }
+  }
+
   writeDb(db);
   res.status(204).send();
 });

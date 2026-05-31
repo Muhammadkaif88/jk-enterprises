@@ -2043,3 +2043,39 @@ th {
 }
 
 /* Unified responsive styles added */
+
+/* Upload Indicators */
+.upload-success-indicator {
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+  border-radius: 14px;
+  text-align: left;
+}
+
+.success-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #15803d;
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+
+.selected-files-list {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  color: var(--ink);
+  font-size: 13px;
+  list-style-type: disc;
+}
+
+.selected-files-list li {
+  margin-bottom: 4px;
+}
+
+.selected-files-list small {
+  color: var(--muted);
+}

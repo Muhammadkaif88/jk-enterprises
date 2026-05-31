@@ -19,7 +19,7 @@ import { adminRouter } from "./routes/admin.js";
 import { salaryRouter } from "./routes/salary.js";
 import { revenueSummaryRouter } from "./routes/revenueSummary.js";
 import { printOrdersRouter } from "./routes/printOrders.js";
-import { readDb, writeDb, initDb, pendingWrites } from "./data/store.js";
+import { readDb, writeDb, initDb, pendingWrites, dbEventEmitter } from "./data/store.js";
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -92,6 +92,23 @@ app.use("/api/admin", adminRouter);
 app.use("/api/salaries", salaryRouter);
 app.use("/api/revenue-summary", revenueSummaryRouter);
 app.use("/api/print-orders", printOrdersRouter);
+
+app.get("/api/events", (req, res) => {
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  res.flushHeaders();
+
+  const onChange = () => {
+    res.write(`data: {"type": "update"}\n\n`);
+  };
+
+  dbEventEmitter.on("change", onChange);
+
+  req.on("close", () => {
+    dbEventEmitter.off("change", onChange);
+  });
+});
 
 // Auto-cleanup function - runs every 24 hours
 function runAutoCleanup() {

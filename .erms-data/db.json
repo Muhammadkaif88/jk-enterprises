@@ -1,64 +1,190 @@
 {
   "companies": [
     {
+      "totalValuation": 10000000,
       "id": 1,
-      "name": "Edukkit",
       "code": "edukkit",
-      "address": "Raihsoft Technologies, 1st Floor Pandikkad, Malappuram, Kerala 676521, India",
-      "phone": "+91 90370 65029",
+      "ifsc": "KKBK0009308",
+      "name": "Edukkit",
       "email": "edukkitofficial@gmail.com",
-      "bankName": "Kotak811 Bank",
-      "accountNumber": "7049752112",
-      "ifsc": "KKBK0009308",
+      "phone": "+91 90370 65029",
       "upiId": "8075100930@kotak811",
-      "totalValuation": 10000000
+      "address": "Raihsoft Technologies, 1st Floor Pandikkad, Malappuram, Kerala 676521, India",
+      "bankName": "Kotak811 Bank",
+      "accountNumber": "7049752112"
     },
     {
+      "totalValuation": 5000000,
       "id": 2,
-      "name": "3D.Objex",
       "code": "3d-objex",
-      "address": "Prototype Service Studio, Malappuram, Kerala",
-      "phone": "+91 80751 00930",
-      "email": "sales@3dobjex.local",
-      "bankName": "Kotak811 Bank",
-      "accountNumber": "7049752112",
       "ifsc": "KKBK0009308",
+      "name": "3D.Objex",
+      "email": "sales@3dobjex.local",
+      "phone": "+91 80751 00930",
       "upiId": "8075100930@kotak811",
-      "totalValuation": 5000000
+      "address": "Prototype Service Studio, Malappuram, Kerala",
+      "bankName": "Kotak811 Bank",
+      "accountNumber": "7049752112"
     },
     {
+      "totalValuation": 2000000,
       "id": 3,
-      "name": "Qisa Cafe",
       "code": "qisa-cafe",
-      "address": "Qisa Cafe, Malappuram, Kerala",
-      "phone": "+91 80751 00930",
-      "email": "hello@qisacafe.local",
-      "bankName": "Kotak811 Bank",
-      "accountNumber": "7049752112",
       "ifsc": "KKBK0009308",
+      "name": "Qisa Cafe",
+      "email": "hello@qisacafe.local",
+      "phone": "+91 80751 00930",
       "upiId": "8075100930@kotak811",
-      "totalValuation": 2000000
+      "address": "Qisa Cafe, Malappuram, Kerala",
+      "bankName": "Kotak811 Bank",
+      "accountNumber": "7049752112"
+    },
+    {
+      "totalValuation": 1000000,
+      "id": 4,
+      "code": "mallutechneer",
+      "ifsc": "KKBK0009308",
+      "name": "MalluTechneer",
+      "email": "hello@mallutechneer.local",
+      "phone": "+91 80751 00930",
+      "upiId": "8075100930@kotak811",
+      "address": "Malappuram, Kerala",
+      "bankName": "Kotak811 Bank",
+      "accountNumber": "7049752112"
     }
   ],
   "staff": [
     {
-      "id": 1,
-      "fullName": "Muhammed Kaif",
-      "email": "owner@jkcompy.local",
-      "role": "admin",
-      "staffCategory": "Owner",
+      "staffCategory": "Manager",
+      "phone": "8590619710",
+      "secondaryCompanyId": null,
+      "secondaryCompanyName": "",
+      "dailyWage": 0,
+      "id": 2,
+      "role": "manager",
+      "email": "jabirmuhammad073@gmail.com",
+      "salary": 0,
+      "fullName": "Muhammad Jabir",
       "companyId": 1,
+      "expertise": "",
       "companyName": "Edukkit",
+      "assignedTask": "",
+      "attendanceStatus": "Pending Assignment"
+    },
+    {
+      "staffCategory": "Owner",
+      "phone": "",
+      "secondaryCompanyId": null,
+      "secondaryCompanyName": "",
+      "dailyWage": 0,
+      "id": 1,
+      "role": "admin",
+      "email": "owner@jkcompy.local",
+      "salary": 0,
+      "fullName": "Muhammed Kaif",
+      "companyId": 1,
       "expertise": "Management",
-      "attendanceStatus": "Present",
+      "companyName": "Edukkit",
       "assignedTask": "Executive oversight",
-      "salary": 0
+      "attendanceStatus": "Present"
     }
   ],
   "inventory": [],
-  "finance": [],
-  "projects": [],
-  "notes": [],
+  "finance": [
+    {
+      "id": 2,
+      "amount": 33330,
+      "category": "se",
+      "companyId": 1,
+      "createdAt": "2026-05-31T03:40:21.659Z",
+      "deletedAt": "2026-05-31T03:41:02.543Z",
+      "deletedBy": "system",
+      "entryDate": "2026-06-01",
+      "isDeleted": true,
+      "companyName": "Edukkit",
+      "description": "wrehg",
+      "transactionType": "income"
+    },
+    {
+      "id": 1,
+      "amount": 122223,
+      "category": "shoping",
+      "companyId": 1,
+      "createdAt": "2026-05-31T03:39:57.802Z",
+      "entryDate": "2026-05-31",
+      "companyName": "Edukkit",
+      "description": "wrehg",
+      "transactionType": "expense",
+      "isDeleted": true,
+      "deletedAt": "2026-05-31T03:41:03.781Z",
+      "deletedBy": "system"
+    }
+  ],
+  "projects": [
+    {
+      "documentationLink": "",
+      "firmwareLink": "",
+      "circuitDiagramLink": "",
+      "codeLink": "",
+      "componentNotes": "",
+      "projectDetails": "dsd",
+      "projectCode": "dvsd",
+      "usedComponents": [
+        "sdvs",
+        "sdds",
+        "sds"
+      ],
+      "circuitAttachments": [
+        {
+          "name": "WhatsApp Image 2026-05-29 at 8.45.06 PM.jpeg",
+          "type": "image/jpeg",
+          "dataUrl": "https://pub-51a73a32d5354c6b9d1188bbc6486115.r2.dev/1780198346276-cud19g-WhatsApp_Image_2026-05-29_at_8.45.06_PM.jpeg"
+        }
+      ],
+      "projectFiles": [
+        {
+          "name": "SUHU.stl",
+          "type": "",
+          "dataUrl": "https://pub-51a73a32d5354c6b9d1188bbc6486115.r2.dev/1780198348033-zb77jx-SUHU.stl"
+        }
+      ],
+      "imageAttachments": [],
+      "bom": [],
+      "id": 1,
+      "notes": "",
+      "status": "rd",
+      "companyId": 1,
+      "createdAt": "2026-05-31T03:32:26.270Z",
+      "deletedAt": "2026-05-31T03:32:33.553Z",
+      "deletedBy": "system",
+      "isDeleted": true,
+      "clientName": "",
+      "companyName": "Edukkit",
+      "projectName": "dd",
+      "ideaSourceId": null
+    }
+  ],
+  "notes": [
+    {
+      "id": 1,
+      "title": "dfdsf",
+      "details": "dfdf",
+      "companyId": 1,
+      "createdAt": "2026-05-31T03:32:45.293Z",
+      "deletedAt": "2026-05-31T03:32:48.806Z",
+      "deletedBy": "system",
+      "ideaFiles": [
+        {
+          "name": "WhatsApp Image 2026-05-29 at 8.45.49 PM.jpeg",
+          "type": "image/jpeg",
+          "dataUrl": "https://pub-51a73a32d5354c6b9d1188bbc6486115.r2.dev/1780198365295-auzhi0-WhatsApp_Image_2026-05-29_at_8.45.49_PM.jpeg"
+        }
+      ],
+      "isDeleted": true,
+      "companyName": "Edukkit",
+      "isConverted": false
+    }
+  ],
   "attendanceLogs": [],
   "doubtClearance": [],
   "complaints": [],
@@ -68,16 +194,41 @@
   "salaries": [],
   "users": [
     {
-      "id": 1,
-      "email": "owner@jkcompy.local",
-      "password": "admin",
-      "role": "admin",
-      "fullName": "Muhammed Kaif",
-      "companyId": 1,
-      "companyName": "Edukkit",
       "approvalStatus": "approved",
-      "approvedAt": "2026-05-27T16:31:14.436Z",
-      "approvedBy": "System"
+      "staffCategory": "",
+      "phone": "",
+      "secondaryCompanyId": null,
+      "secondaryCompanyName": "",
+      "approvedAt": "2026-05-31T01:54:16.763Z",
+      "approvedBy": "System",
+      "rejectedAt": null,
+      "rejectedBy": null,
+      "id": 1,
+      "role": "admin",
+      "email": "owner@jkcompy.local",
+      "fullName": "Muhammed Kaif",
+      "password": "admin",
+      "companyId": 1,
+      "companyName": "Edukkit"
+    },
+    {
+      "approvalStatus": "approved",
+      "staffCategory": "Manager",
+      "phone": "8590619710",
+      "secondaryCompanyId": null,
+      "secondaryCompanyName": "",
+      "approvedAt": "2026-05-31T03:13:15.893Z",
+      "approvedBy": "Muhammed Kaif",
+      "rejectedAt": null,
+      "rejectedBy": null,
+      "id": 2,
+      "role": "manager",
+      "email": "jabirmuhammad073@gmail.com",
+      "fullName": "Muhammad Jabir",
+      "password": "jabi@123",
+      "companyId": 1,
+      "createdAt": "2026-05-31T03:12:51.453Z",
+      "companyName": "Edukkit"
     }
   ],
   "investorTransactions": []

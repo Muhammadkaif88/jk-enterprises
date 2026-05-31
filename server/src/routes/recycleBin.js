@@ -115,6 +115,17 @@ recycleBinRouter.post("/:collection/:id/restore", authorize("admin"), (req, res)
   entry.restoredAt = new Date().toISOString();
   entry.restoredBy = req.body.email || "admin";
 
+  if (collection === "billing" && entry.financeLogId) {
+    const financeLog = db.finance.find(f => f.id === entry.financeLogId);
+    if (financeLog && financeLog.isDeleted) {
+      financeLog.isDeleted = false;
+      financeLog.deletedAt = null;
+      financeLog.deletedBy = null;
+      financeLog.restoredAt = entry.restoredAt;
+      financeLog.restoredBy = entry.restoredBy;
+    }
+  }
+
   writeDb(db);
 
   res.json({

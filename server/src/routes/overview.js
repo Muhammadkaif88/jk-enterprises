@@ -48,18 +48,19 @@ function bucketByPeriod(items, formatKey) {
 overviewRouter.get("/", authorize("investor"), (req, res) => {
   const db = readDb();
   const companyId = getRequestedCompanyId(req);
-  const finance = scopeRecords(db.finance, companyId);
-  const inventory = scopeRecords(db.inventory, companyId);
-  const projects = scopeRecords(db.projects, companyId);
-  const notes = scopeRecords(db.notes, companyId);
-  const attendance = scopeRecords(db.attendanceLogs, companyId);
-  const doubts = scopeRecords(db.doubtClearance, companyId);
-  const complaints = scopeRecords(db.complaints, companyId);
+  const activeFinance = db.finance.filter(entry => !entry.isDeleted);
+  const finance = scopeRecords(activeFinance, companyId);
+  const inventory = scopeRecords(db.inventory.filter(e => !e.isDeleted), companyId);
+  const projects = scopeRecords(db.projects.filter(e => !e.isDeleted), companyId);
+  const notes = scopeRecords(db.notes.filter(e => !e.isDeleted), companyId);
+  const attendance = scopeRecords(db.attendanceLogs.filter(e => !e.isDeleted), companyId);
+  const doubts = scopeRecords(db.doubtClearance.filter(e => !e.isDeleted), companyId);
+  const complaints = scopeRecords(db.complaints.filter(e => !e.isDeleted), companyId);
 
   const totals = buildTotals(finance);
   const companyBreakdown = db.companies.map((company) => ({
     ...company,
-    ...buildTotals(db.finance.filter((entry) => Number(entry.companyId) === company.id))
+    ...buildTotals(activeFinance.filter((entry) => Number(entry.companyId) === company.id))
   }));
   const monthlyTrend = bucketByPeriod(finance, (date) => date.slice(0, 7));
   const yearlyTrend = bucketByPeriod(finance, (date) => date.slice(0, 4));

@@ -1084,6 +1084,10 @@ export default function App() {
   const [message, setMessage] = useState("");
   const refreshInFlight = useRef(false);
 
+  const [selectedCircuitFiles, setSelectedCircuitFiles] = useState([]);
+  const [selectedProjectFiles, setSelectedProjectFiles] = useState([]);
+  const [selectedIdeaFiles, setSelectedIdeaFiles] = useState([]);
+
   const role = user?.role || "guest";
   const staffCategory = user?.staffCategory || "";
   const isAdmin = role === "admin";
@@ -1118,11 +1122,27 @@ export default function App() {
   const hiddenSectionIds = selectedCompanyInfo?.code ? hiddenSectionsByCompanyCode[selectedCompanyInfo.code] || new Set() : new Set();
   const companyScopedSections = new Set(["inventory", "finance", "billing", "projects", "staffTracking", "tasks"]);
   const visibleSections = sections.filter(
-    (section) =>
-      allowedSectionIds.has(section.id) &&
-      !hiddenSectionIds.has(section.id) &&
-      (canViewOverview || section.id !== "overview") &&
-      (selectedCompany !== "all" || !companyScopedSections.has(section.id))
+    (section) => {
+      // General role access check
+      if (!allowedSectionIds.has(section.id)) return false;
+
+      // Hidden sections by company code
+      if (hiddenSectionIds.has(section.id)) return false;
+
+      // Overview specific check
+      if (section.id === "overview" && !canViewOverview) return false;
+
+      // 3D Orders (printOrders) is only visible for 3D.Objex company (code: "3d-objex")
+      if (section.id === "printOrders" && selectedCompanyInfo?.code !== "3d-objex") return false;
+
+      // Hide 3D Orders (printOrders) and Idea Lab (notes) when "All Companies" is selected
+      if (selectedCompany === "all" && (section.id === "printOrders" || section.id === "notes")) return false;
+
+      // Filter out company scoped sections when All Companies is selected
+      if (selectedCompany === "all" && companyScopedSections.has(section.id)) return false;
+
+      return true;
+    }
   );
   const currentStaffMember = useMemo(
     () =>
@@ -1367,6 +1387,21 @@ export default function App() {
       }
     };
 
+    let eventSource = null;
+    const connectSSE = () => {
+      const sseUrl = `${API_URL}/events`;
+      eventSource = new EventSource(sseUrl);
+      eventSource.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === "update") {
+            refreshAll(true);
+          }
+        } catch (err) {}
+      };
+    };
+    connectSSE();
+
     window.addEventListener("focus", handleFocusRefresh);
     document.addEventListener("visibilitychange", handleVisibilityRefresh);
 
@@ -1374,6 +1409,9 @@ export default function App() {
       window.clearInterval(pollId);
       window.removeEventListener("focus", handleFocusRefresh);
       document.removeEventListener("visibilitychange", handleVisibilityRefresh);
+      if (eventSource) {
+        eventSource.close();
+      }
     };
   }, [requestRole, selectedCompany, token]);
 
@@ -2656,6 +2694,8 @@ export default function App() {
                 };
                 await handleAction("POST", "/projects", withSelectedCompany(data));
                 event.target.reset();
+                setSelectedCircuitFiles([]);
+                setSelectedProjectFiles([]);
               }}
             >
               <div className="project-form-section">
@@ -2668,8 +2708,24 @@ export default function App() {
                 <label className="upload-box">
                   <span>Upload circuit diagram files</span>
                   <small>Images and PDF documents</small>
-                  <input name="circuitFiles" type="file" accept="image/*,.pdf" multiple />
+                  <input
+                    name="circuitFiles"
+                    type="file"
+                    accept="image/*,.pdf"
+                    multiple
+                    onChange={(e) => setSelectedCircuitFiles(Array.from(e.target.files || []))}
+                  />
                 </label>
+                {selectedCircuitFiles.length > 0 && (
+                  <div className="upload-success-indicator">
+                    <span className="success-badge">✓ Selected ({selectedCircuitFiles.length} file(s))</span>
+                    <ul className="selected-files-list">
+                      {selectedCircuitFiles.map((file, i) => (
+                        <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
 
               <div className="project-form-section">
@@ -2696,8 +2752,23 @@ export default function App() {
                 <label className="upload-box">
                   <span>Upload project files</span>
                   <small>Reports, code files, PDFs, images</small>
-                  <input name="projectFiles" type="file" multiple />
+                  <input
+                    name="projectFiles"
+                    type="file"
+                    multiple
+                    onChange={(e) => setSelectedProjectFiles(Array.from(e.target.files || []))}
+                  />
                 </label>
+                {selectedProjectFiles.length > 0 && (
+                  <div className="upload-success-indicator">
+                    <span className="success-badge">✓ Selected ({selectedProjectFiles.length} file(s))</span>
+                    <ul className="selected-files-list">
+                      {selectedProjectFiles.map((file, i) => (
+                        <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
 
               <button type="submit">Create Project</button>
@@ -2856,6 +2927,7 @@ export default function App() {
                 };
                 await handleAction("POST", "/notes", withSelectedCompany(data));
                 event.target.reset();
+                setSelectedIdeaFiles([]);
               }}
             >
               <input name="title" placeholder="Idea title" required />
@@ -2863,8 +2935,23 @@ export default function App() {
               <label className="upload-box wide">
                 <span>Upload idea details</span>
                 <small>Supporting documents and images</small>
-                <input name="ideaFiles" type="file" multiple />
+                <input
+                  name="ideaFiles"
+                  type="file"
+                  multiple
+                  onChange={(e) => setSelectedIdeaFiles(Array.from(e.target.files || []))}
+                />
               </label>
+              {selectedIdeaFiles.length > 0 && (
+                <div className="upload-success-indicator wide" style={{ gridColumn: "1 / -1" }}>
+                  <span className="success-badge">✓ Selected ({selectedIdeaFiles.length} file(s))</span>
+                  <ul className="selected-files-list">
+                    {selectedIdeaFiles.map((file, i) => (
+                      <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <button type="submit">Save Idea</button>
             </form>
 

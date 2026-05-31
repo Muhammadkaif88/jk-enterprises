@@ -1,8 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { EventEmitter } from "node:events";
 import { createClient } from "@supabase/supabase-js";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+
+export const dbEventEmitter = new EventEmitter();
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(moduleDir, "../../..");
@@ -649,6 +652,7 @@ export function writeDb(data) {
     const normalizedData = normalizeDb(data);
     cachedDb = normalizedData;
     dbLastRead = Date.now();
+    dbEventEmitter.emit("change");
 
     // Local file write backup
     try {
