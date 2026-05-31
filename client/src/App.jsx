@@ -12,6 +12,7 @@ const sections = [
   { id: "finance", icon: "AC", label: "Accounting" },
   { id: "investments", icon: "IV", label: "Investment" },
   { id: "billing", icon: "BL", label: "Billing" },
+  { id: "printOrders", icon: "3D", label: "3D Orders" },
   { id: "projects", icon: "PR", label: "Projects" },
   { id: "notes", icon: "ID", label: "Idea Lab" },
   { id: "team", icon: "TM", label: "Team" },
@@ -34,10 +35,10 @@ const staffRoleOptions = [
 
 const sectionAccessByRole = {
   admin: sections.map((section) => section.id),
-  manager: ["revenue", "inventory", "finance", "investments", "billing", "projects", "notes", "team", "staffTracking", "salary", "tasks"],
+  manager: ["revenue", "inventory", "finance", "investments", "billing", "printOrders", "projects", "notes", "team", "staffTracking", "salary", "tasks"],
   Investor: ["overview", "revenue", "finance", "investments"],
-  "Account Staff": ["revenue", "inventory", "finance", "investments", "billing", "staffTracking", "salary", "tasks"],
-  Accountant: ["revenue", "inventory", "finance", "investments", "billing", "staffTracking", "salary", "tasks"],
+  "Account Staff": ["revenue", "inventory", "finance", "investments", "billing", "printOrders", "staffTracking", "salary", "tasks"],
+  Accountant: ["revenue", "inventory", "finance", "investments", "billing", "printOrders", "staffTracking", "salary", "tasks"],
   Trainer: ["inventory", "projects", "notes", "team", "staffTracking", "tasks"],
   Freelancer: ["inventory", "projects", "notes", "team", "tasks"],
   Internship: ["projects", "notes", "team", "staffTracking", "tasks"],
@@ -370,6 +371,217 @@ function RevenueDashboard({ data, viewMode, setViewMode }) {
           </div>
         </SectionCard>
       )}
+    </div>
+  );
+}
+
+const PRINT_STATUSES = ["Received", "Printing", "Post-processing", "Ready", "Delivered", "Cancelled"];
+
+function PrintOrdersSection({ orders, alerts, companies, canEdit, selectedCompany, onAdd, onEdit, onDelete }) {
+  const [view, setView] = useState("list");
+  const [filterStatus, setFilterStatus] = useState("all");
+  const [editingId, setEditingId] = useState(null);
+  const [editData, setEditData] = useState({});
+
+  const currency = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
+
+  const filtered = orders.filter((o) => filterStatus === "all" || o.status === filterStatus);
+
+  const statusColor = {
+    Received: "#2e6da4",
+    Printing: "#b85c00",
+    "Post-processing": "#7c3d9e",
+    Ready: "#1a6b2a",
+    Delivered: "#555",
+    Cancelled: "#c0392b"
+  };
+
+  function startEdit(order) {
+    setEditingId(order.id);
+    setEditData({ ...order });
+  }
+
+  function handleInvoicePrint(order) {
+    const balance = order.amount - order.advancePaid;
+    const win = window.open("", "_blank");
+    win.document.write(`
+      <html><head><title>Invoice #${order.id}</title>
+      <style>body{font-family:Arial,sans-serif;padding:32px;max-width:600px;margin:auto}
+      h2{color:#1e3a5f}table{width:100%;border-collapse:collapse;margin:16px 0}
+      td,th{border:1px solid #ccc;padding:8px;text-align:left}th{background:#eef4fb}
+      .total{font-size:18px;font-weight:bold;color:#1e3a5f}.footer{margin-top:32px;color:#888;font-size:12px}
+      </style></head><body>
+      <h2>3D Print Order Invoice</h2>
+      <p><strong>Order #${order.id}</strong> &nbsp;|&nbsp; ${new Date(order.createdAt).toLocaleDateString("en-IN")}</p>
+      <table><tr><th>Client</th><td>${order.clientName}</td></tr>
+      <tr><th>Phone</th><td>${order.clientPhone || "—"}</td></tr>
+      <tr><th>Description</th><td>${order.description}</td></tr>
+      <tr><th>Material</th><td>${order.material || "—"}</td></tr>
+      <tr><th>Color</th><td>${order.color || "—"}</td></tr>
+      <tr><th>Quantity</th><td>${order.quantity}</td></tr>
+      <tr><th>Status</th><td>${order.status}</td></tr>
+      ${order.dueDate ? `<tr><th>Due Date</th><td>${order.dueDate}</td></tr>` : ""}
+      </table>
+      <table><tr><th>Total Amount</th><td>₹${order.amount}</td></tr>
+      <tr><th>Advance Paid</th><td>₹${order.advancePaid}</td></tr>
+      <tr><th class="total">Balance Due</th><td class="total">₹${balance}</td></tr></table>
+      ${order.notes ? `<p><strong>Notes:</strong> ${order.notes}</p>` : ""}
+      <div class="footer">3DObjex | MalluTechneer — Thank you for your order!</div>
+      <script>window.onload=()=>window.print()</script>
+      </body></html>`);
+    win.document.close();
+  }
+
+  return (
+    <div className="section-stack">
+      {alerts.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+          {alerts.map((alert, i) => (
+            <div key={i} style={{
+              padding: "10px 14px", borderRadius: "8px",
+              background: alert.type === "overdue" ? "#fdecea" : "#fff3e0",
+              border: `1px solid ${alert.type === "overdue" ? "#c0392b" : "#b85c00"}`,
+              fontSize: "13px", color: alert.type === "overdue" ? "#c0392b" : "#b85c00",
+              display: "flex", alignItems: "center", gap: "8px"
+            }}>
+              ⚠️ {alert.message}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+          {["all", ...PRINT_STATUSES].map((s) => (
+            <button key={s} type="button"
+              className={filterStatus === s ? "filter-btn active" : "filter-btn"}
+              onClick={() => setFilterStatus(s)}>
+              {s === "all" ? "All Orders" : s}
+            </button>
+          ))}
+        </div>
+        {canEdit && (
+          <button type="button" className="filter-btn active"
+            onClick={() => setView(view === "add" ? "list" : "add")}>
+            {view === "add" ? "← Back" : "+ New Order"}
+          </button>
+        )}
+      </div>
+
+      {view === "add" && canEdit && (
+        <SectionCard title="New 3D Print Order" kicker="Add order">
+          <form className="project-form" onSubmit={(e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const data = Object.fromEntries(fd.entries());
+            if (selectedCompany !== "all") data.companyId = selectedCompany;
+            onAdd(data).then(() => { e.target.reset(); setView("list"); });
+          }}>
+            <div className="form-row">
+              <input name="clientName" placeholder="Client name" required />
+              <input name="clientPhone" placeholder="Phone number" />
+            </div>
+            <textarea name="description" placeholder="What to print? (description)" required rows={2} style={{ resize: "vertical" }} />
+            <div className="form-row">
+              <input name="material" placeholder="Material (PLA, ABS…)" />
+              <input name="color" placeholder="Color" />
+              <input name="quantity" type="number" placeholder="Qty" min="1" defaultValue="1" />
+            </div>
+            <div className="form-row">
+              <input name="amount" type="number" placeholder="Total amount (₹)" required min="0" />
+              <input name="advancePaid" type="number" placeholder="Advance paid (₹)" min="0" defaultValue="0" />
+              <input name="dueDate" type="date" />
+            </div>
+            <div className="form-row">
+              <select name="status">
+                {PRINT_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+              {selectedCompany === "all" && (
+                <select name="companyId" required>
+                  <option value="">Select company</option>
+                  {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              )}
+            </div>
+            <textarea name="notes" placeholder="Notes (optional)" rows={2} style={{ resize: "vertical" }} />
+            <button type="submit" className="project-open-btn">Add Order</button>
+          </form>
+        </SectionCard>
+      )}
+
+      <SectionCard title={`3D Print Orders (${filtered.length})`} kicker="Order tracking">
+        {filtered.length === 0 ? (
+          <div className="task-empty">No orders found.</div>
+        ) : (
+          <div className="project-card-grid">
+            {filtered.map((order) => (
+              <article key={order.id} className="project-card">
+                {editingId === order.id ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                    <input value={editData.clientName || ""} onChange={(e) => setEditData({ ...editData, clientName: e.target.value })} placeholder="Client name" />
+                    <input value={editData.clientPhone || ""} onChange={(e) => setEditData({ ...editData, clientPhone: e.target.value })} placeholder="Phone" />
+                    <textarea value={editData.description || ""} onChange={(e) => setEditData({ ...editData, description: e.target.value })} rows={2} placeholder="Description" style={{ resize: "vertical" }} />
+                    <div className="form-row">
+                      <input value={editData.material || ""} onChange={(e) => setEditData({ ...editData, material: e.target.value })} placeholder="Material" />
+                      <input value={editData.color || ""} onChange={(e) => setEditData({ ...editData, color: e.target.value })} placeholder="Color" />
+                    </div>
+                    <div className="form-row">
+                      <input type="number" value={editData.amount || 0} onChange={(e) => setEditData({ ...editData, amount: e.target.value })} placeholder="Amount" />
+                      <input type="number" value={editData.advancePaid || 0} onChange={(e) => setEditData({ ...editData, advancePaid: e.target.value })} placeholder="Advance" />
+                    </div>
+                    <div className="form-row">
+                      <select value={editData.status || "Received"} onChange={(e) => setEditData({ ...editData, status: e.target.value })}>
+                        {PRINT_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                      <input type="date" value={editData.dueDate || ""} onChange={(e) => setEditData({ ...editData, dueDate: e.target.value })} />
+                    </div>
+                    <textarea value={editData.notes || ""} onChange={(e) => setEditData({ ...editData, notes: e.target.value })} rows={2} placeholder="Notes" style={{ resize: "vertical" }} />
+                    <div className="form-row">
+                      <button type="button" className="project-open-btn" onClick={() => { onEdit(order.id, editData); setEditingId(null); }}>Save</button>
+                      <button type="button" className="filter-btn" onClick={() => setEditingId(null)}>Cancel</button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="project-card-head">
+                      <div>
+                        <p className="kicker">Order #{order.id} · {order.companyName}</p>
+                        <h3>{order.clientName}</h3>
+                      </div>
+                      <span style={{
+                        fontSize: "12px", fontWeight: 600, padding: "3px 10px",
+                        borderRadius: "999px", background: statusColor[order.status] + "22",
+                        color: statusColor[order.status], whiteSpace: "nowrap"
+                      }}>{order.status}</span>
+                    </div>
+                    <p className="project-copy">{order.description}</p>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px", fontSize: "13px", margin: "8px 0" }}>
+                      {order.material && <span>🧱 {order.material} {order.color && `· ${order.color}`}</span>}
+                      <span>📦 Qty: {order.quantity}</span>
+                      <span>💰 Total: {currency(order.amount)}</span>
+                      <span style={{ color: order.amount - order.advancePaid > 0 ? "#c0392b" : "#1a6b2a" }}>
+                        {order.amount - order.advancePaid > 0
+                          ? `⚠ Balance: ${currency(order.amount - order.advancePaid)}`
+                          : "✓ Fully paid"}
+                      </span>
+                      {order.dueDate && <span>📅 Due: {order.dueDate}</span>}
+                      {order.clientPhone && <span>📞 {order.clientPhone}</span>}
+                    </div>
+                    {order.notes && <p style={{ fontSize: "12px", color: "#888", margin: "4px 0 0" }}>{order.notes}</p>}
+                    <div style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
+                      <button type="button" className="filter-btn" onClick={() => handleInvoicePrint(order)}>🖨 Invoice</button>
+                      {canEdit && <>
+                        <button type="button" className="filter-btn" onClick={() => startEdit(order)}>Edit</button>
+                        <button type="button" className="filter-btn" style={{ color: "#c0392b" }} onClick={() => { if (window.confirm("Delete this order?")) onDelete(order.id); }}>Delete</button>
+                      </>}
+                    </div>
+                  </>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+      </SectionCard>
     </div>
   );
 }
@@ -840,7 +1052,9 @@ export default function App() {
   const [financeSummary, setFinanceSummary] = useState(null);
   const [financeSearchDate, setFinanceSearchDate] = useState("");
   const [revenueSummary, setRevenueSummary] = useState(null);
-  const [revenueViewMode, setRevenueViewMode] = useState("combined"); // "combined" | company id
+  const [revenueViewMode, setRevenueViewMode] = useState("combined");
+  const [printOrders, setPrintOrders] = useState([]);
+  const [printAlerts, setPrintAlerts] = useState([]);
   const [investments, setInvestments] = useState([]);
   const [billing, setBilling] = useState([]);
   const [investorTransactions, setInvestorTransactions] = useState([]);
@@ -1054,7 +1268,9 @@ export default function App() {
         api("/staff-tracking/doubts"),
         api("/staff-tracking/complaints"),
         api("/staff-tracking/summary"),
-        api("/tasks")
+        api("/tasks"),
+        api("/print-orders"),
+        canManagePeople ? api("/print-orders/alerts") : Promise.resolve([])
       ]);
 
       setCompanies(baseRequests[0]);
@@ -1070,6 +1286,8 @@ export default function App() {
         summary: baseRequests[9]
       });
       setTasks(baseRequests[10]);
+      setPrintOrders(baseRequests[11]);
+      setPrintAlerts(baseRequests[12]);
 
       if (canViewFinance) {
         const [financeRows, financeTotals, investmentRows, billingRows, revSummary] = await Promise.all([
@@ -1128,15 +1346,24 @@ export default function App() {
 
     const pollId = window.setInterval(() => {
       refreshAll();
-    }, 5000);
+    }, 30000);
 
+    let lastFocusRefresh = 0;
     const handleFocusRefresh = () => {
-      refreshAll(true);
+      const now = Date.now();
+      if (now - lastFocusRefresh > 15000) {
+        lastFocusRefresh = now;
+        refreshAll(true);
+      }
     };
 
     const handleVisibilityRefresh = () => {
       if (document.visibilityState === "visible") {
-        refreshAll(true);
+        const now = Date.now();
+        if (now - lastFocusRefresh > 15000) {
+          lastFocusRefresh = now;
+          refreshAll(true);
+        }
       }
     };
 
@@ -2396,6 +2623,19 @@ export default function App() {
               </div>
             </div>
           )
+        ) : null}
+
+        {activeSection === "printOrders" ? (
+          <PrintOrdersSection
+            orders={printOrders}
+            alerts={printAlerts}
+            companies={companies}
+            canEdit={canManagePeople}
+            selectedCompany={selectedCompany}
+            onAdd={(data) => handleAction("POST", "/print-orders", data).then(() => refreshAll(true))}
+            onEdit={(id, data) => handleAction("PUT", `/print-orders/${id}`, data).then(() => refreshAll(true))}
+            onDelete={(id) => handleAction("DELETE", `/print-orders/${id}`).then(() => refreshAll(true))}
+          />
         ) : null}
 
         {activeSection === "projects" ? (
