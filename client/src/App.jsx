@@ -48,7 +48,8 @@ const sectionAccessByRole = {
 const companyProfiles = {
   Edukkit: "Electronics and robotics education, components and modules sales, and prototype development.",
   "3D.Objex": "3D printing services and 3D printed product sales.",
-  "Qisa Cafe": "Cafe operations, food service, and hospitality sales."
+  "Qisa Cafe": "Cafe operations, food service, and hospitality sales.",
+  MalluTechneer: "Project building and prototyping center — BTech, MTech, and school project development, custom prototypes."
 };
 
 const staffCategoryOptions = ["Account Staff", "Investor", "Trainer", "Internship", "Robotic Engineer"];

@@ -75,6 +75,19 @@ const seedData = {
       ifsc: "KKBK0009308",
       upiId: "8075100930@kotak811",
       totalValuation: 2000000
+    },
+    {
+      id: 4,
+      name: "MalluTechneer",
+      code: "mallutechneer",
+      address: "Malappuram, Kerala",
+      phone: "+91 80751 00930",
+      email: "hello@mallutechneer.local",
+      bankName: "Kotak811 Bank",
+      accountNumber: "7049752112",
+      ifsc: "KKBK0009308",
+      upiId: "8075100930@kotak811",
+      totalValuation: 1000000
     }
   ],
   staff: [
@@ -364,7 +377,16 @@ function normalizeAttendanceLog(entry) {
 }
 
 function normalizeDb(data) {
-  currentCompanies = data.companies || seedData.companies;
+  const storedCompanies = data.companies || seedData.companies;
+  // Merge: ensure every seed company exists in DB (add new ones, keep existing)
+  const existingIds = new Set(storedCompanies.map((c) => c.id));
+  const merged = [...storedCompanies];
+  for (const seedCompany of seedData.companies) {
+    if (!existingIds.has(seedCompany.id)) {
+      merged.push(seedCompany);
+    }
+  }
+  currentCompanies = merged;
 
   // Build initial staff list from stored data
   const staffList = (data.staff || seedData.staff).map(normalizeStaff);
