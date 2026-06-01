@@ -137,19 +137,24 @@ router.post('/:id/approve', authorize('manager'), (req, res) => {
 });
 
 // POST /api/salaries/:id/pay - Mark as paid and log finance
+// Only admin or Accountant staffCategory can pay
 router.post('/:id/pay', authorize('manager'), (req, res) => {
   const db = readDb();
   const index = db.salaries.findIndex(s => s.id === Number(req.params.id));
   if (index === -1) return res.status(404).json({ message: "Salary record not found" });
 
+  // Restrict: only admin or Accountant can pay
+  if (req.role !== 'admin' && req.user?.staffCategory !== 'Accountant') {
+    return res.status(403).json({ message: "Only admin or Accountant can process salary payments." });
+  }
+
   const salary = db.salaries[index];
   if (salary.status === 'paid') return res.status(400).json({ message: "Already paid" });
 
-  // Mark as paid
   db.salaries[index].status = 'paid';
   db.salaries[index].paidAt = new Date().toISOString();
+  db.salaries[index].paidBy = req.user?.email || 'admin';
 
-  // Create finance entry
   const financeEntry = {
     id: nextId(db.finance),
     companyId: salary.companyId,
@@ -158,12 +163,73 @@ router.post('/:id/pay', authorize('manager'), (req, res) => {
     amount: salary.finalAmount,
     description: `Salary Payment - ${salary.staffName} (${salary.month}/${salary.year})`,
     category: 'Salary',
+    entryDate: new Date().toISOString().slice(0, 10),
     createdAt: new Date().toISOString()
   };
   db.finance.push(financeEntry);
 
   writeDb(db);
   res.json({ salary: db.salaries[index], financeEntry });
+});
+
+// POST /api/salaries/manual-pay - Manual one-time payment (bonus/advance/extra)
+router.post('/manual-pay', authorize('manager'), (req, res) => {
+  const db = readDb();
+
+  // Restrict: only admin or Accountant
+  if (req.role !== 'admin' && req.user?.staffCategory !== 'Accountant') {
+    return res.status(403).json({ message: "Only admin or Accountant can process payments." });
+  }
+
+  const { staffId, companyId, amount, reason, paymentType } = req.body;
+  if (!staffId || !amount || !reason) {
+    return res.status(400).json({ message: "staffId, amount, and reason are required." });
+  }
+
+  const staff = db.staff.find(s => s.id === Number(staffId));
+  if (!staff) return res.status(404).json({ message: "Staff not found." });
+
+  const company = db.companies.find(c => c.id === Number(companyId || staff.companyId));
+
+  const payment = {
+    id: nextId(db.salaries),
+    staffId: staff.id,
+    staffName: staff.fullName,
+    companyId: company?.id || staff.companyId,
+    companyName: company?.name || staff.companyName,
+    month: new Date().getMonth() + 1,
+    year: new Date().getFullYear(),
+    paymentType: paymentType || 'extra',
+    reason,
+    baseAmount: 0,
+    bonus: paymentType === 'bonus' ? Number(amount) : 0,
+    deduction: 0,
+    finalAmount: Number(amount),
+    status: 'paid',
+    paidAt: new Date().toISOString(),
+    paidBy: req.user?.email || 'admin',
+    isManual: true,
+    workUnits: 0,
+    dailyWage: 0
+  };
+
+  db.salaries.push(payment);
+
+  const financeEntry = {
+    id: nextId(db.finance),
+    companyId: payment.companyId,
+    companyName: payment.companyName,
+    transactionType: 'expense',
+    amount: Number(amount),
+    description: `${paymentType === 'bonus' ? 'Bonus' : paymentType === 'advance' ? 'Advance' : 'Extra Payment'} - ${staff.fullName}: ${reason}`,
+    category: 'Salary',
+    entryDate: new Date().toISOString().slice(0, 10),
+    createdAt: new Date().toISOString()
+  };
+  db.finance.push(financeEntry);
+
+  writeDb(db);
+  res.status(201).json({ payment, financeEntry });
 });
 
 export const salaryRouter = router;

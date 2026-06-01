@@ -1098,11 +1098,12 @@ export default function App() {
     [user?.companyId, user?.secondaryCompanyId]
   );
   const canManagePeople = ["admin", "manager"].includes(role);
+  const isAccountant = staffCategory === "Accountant";
   const requestRole = !isAdmin && staffCategory === "Account Staff" ? "manager" : role;
-  const accessProfileKey = isAdmin ? "admin" : role === "manager" ? "manager" : isInvestor ? "Investor" : staffCategory || "technician";
+  const accessProfileKey = isAdmin ? "admin" : role === "manager" ? "manager" : isInvestor ? "Investor" : isAccountant ? "Accountant" : staffCategory || "technician";
   const canViewOverview = isAdmin || isInvestor;
-  const canViewFinance = ["admin", "manager", "investor"].includes(requestRole) || isInvestor;
-  const canEditFinance = ["admin", "manager"].includes(requestRole);
+  const canViewFinance = ["admin", "manager", "investor"].includes(requestRole) || isInvestor || isAccountant;
+  const canEditFinance = ["admin", "manager"].includes(requestRole) || isAccountant;
   const canManageInvestments = ["admin", "manager"].includes(requestRole);
   const allowedSectionIds = new Set(
     sectionAccessByRole[accessProfileKey] ||
@@ -1132,8 +1133,8 @@ export default function App() {
       // Overview specific check
       if (section.id === "overview" && !canViewOverview) return false;
 
-      // 3D Orders (printOrders) is only visible for 3D.Objex company (code: "3d-objex")
-      if (section.id === "printOrders" && selectedCompanyInfo?.code !== "3d-objex") return false;
+      // 3D Orders (printOrders) is only visible for 3D.Objex company
+      if (section.id === "printOrders" && selectedCompanyInfo?.code !== "3d-objex" && selectedCompanyInfo?.name !== "3D.Objex") return false;
 
       // Hide 3D Orders (printOrders) and Idea Lab (notes) when "All Companies" is selected
       if (selectedCompany === "all" && (section.id === "printOrders" || section.id === "notes")) return false;
@@ -1387,21 +1388,6 @@ export default function App() {
       }
     };
 
-    let eventSource = null;
-    const connectSSE = () => {
-      const sseUrl = `${API_URL}/events`;
-      eventSource = new EventSource(sseUrl);
-      eventSource.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.type === "update") {
-            refreshAll(true);
-          }
-        } catch (err) {}
-      };
-    };
-    connectSSE();
-
     window.addEventListener("focus", handleFocusRefresh);
     document.addEventListener("visibilitychange", handleVisibilityRefresh);
 
@@ -1409,9 +1395,6 @@ export default function App() {
       window.clearInterval(pollId);
       window.removeEventListener("focus", handleFocusRefresh);
       document.removeEventListener("visibilitychange", handleVisibilityRefresh);
-      if (eventSource) {
-        eventSource.close();
-      }
     };
   }, [requestRole, selectedCompany, token]);
 
@@ -3058,7 +3041,7 @@ export default function App() {
                       <article key={salary.id} className="project-card">
                         <div className="project-card-head">
                           <div>
-                            <p className="kicker">{salary.companyName}</p>
+                            <p className="kicker">{salary.companyName}{salary.isManual ? " · Manual" : ""}</p>
                             <h3>{salary.staffName}</h3>
                           </div>
                           <span className={`task-badge status-${salary.status}`}>
@@ -3066,22 +3049,39 @@ export default function App() {
                           </span>
                         </div>
                         
-                        <div className="salary-metrics">
-                          <div className="salary-metric">
-                            <span>Days Worked</span>
-                            <strong>{salary.workUnits}</strong>
+                        {salary.isManual ? (
+                          <div className="salary-metrics">
+                            <div className="salary-metric">
+                              <span>Type</span>
+                              <strong style={{ textTransform: "capitalize" }}>{salary.paymentType || "extra"}</strong>
+                            </div>
+                            <div className="salary-metric">
+                              <span>Reason</span>
+                              <strong>{salary.reason}</strong>
+                            </div>
+                            <div className="salary-metric accent">
+                              <span>Amount</span>
+                              <strong>{currency(salary.finalAmount)}</strong>
+                            </div>
                           </div>
-                          <div className="salary-metric">
-                            <span>Per Day</span>
-                            <strong>{currency(salary.dailyWage)}</strong>
+                        ) : (
+                          <div className="salary-metrics">
+                            <div className="salary-metric">
+                              <span>Days Worked</span>
+                              <strong>{salary.workUnits}</strong>
+                            </div>
+                            <div className="salary-metric">
+                              <span>Per Day</span>
+                              <strong>{currency(salary.dailyWage)}</strong>
+                            </div>
+                            <div className="salary-metric accent">
+                              <span>Base Total</span>
+                              <strong>{currency(salary.baseAmount)}</strong>
+                            </div>
                           </div>
-                          <div className="salary-metric accent">
-                            <span>Base Total</span>
-                            <strong>{currency(salary.baseAmount)}</strong>
-                          </div>
-                        </div>
+                        )}
 
-                        {salary.status !== 'paid' && (
+                        {salary.status !== 'paid' && !salary.isManual && (
                           <div className="salary-edit-fields">
                             <div className="input-group">
                               <label>Bonus</label>
@@ -3102,27 +3102,33 @@ export default function App() {
                           </div>
                         )}
 
-                        <div className="salary-total-row">
-                          <span>Net Payable</span>
-                          <strong>{currency(salary.finalAmount)}</strong>
-                        </div>
+                        {!salary.isManual && (
+                          <div className="salary-total-row">
+                            <span>Net Payable</span>
+                            <strong>{currency(salary.finalAmount)}</strong>
+                          </div>
+                        )}
 
                         <div className="salary-actions">
-                          {salary.status === 'pending' && (
+                          {salary.status === 'pending' && (isAdmin || isAccountant) && (
                             <button className="save-row-btn" onClick={() => handleAction("POST", `/salaries/${salary.id}/approve`)}>
                               Approve
                             </button>
                           )}
-                          {salary.status === 'approved' && (
+                          {salary.status === 'approved' && (isAdmin || isAccountant) && (
                             <button className="btn-primary" onClick={() => handleAction("POST", `/salaries/${salary.id}/pay`)}>
                               Mark as Paid
                             </button>
+                          )}
+                          {salary.status !== 'paid' && !isAdmin && !isAccountant && (
+                            <p className="muted-copy">Only Admin or Accountant can process payment.</p>
                           )}
                         </div>
                         
                         {salary.status === 'paid' && (
                           <p className="muted-copy" style={{ marginTop: "12px" }}>
                             Paid on {new Date(salary.paidAt).toLocaleDateString("en-IN")}
+                            {salary.paidBy ? ` · by ${salary.paidBy}` : ""}
                           </p>
                         )}
                       </article>
@@ -3132,8 +3138,45 @@ export default function App() {
                   )}
                 </div>
               </SectionCard>
-            ) : (
-              // Employee Salary View
+            ) : null}
+
+            {(isAdmin || isAccountant) && (
+              <SectionCard title="Extra / Bonus / Advance Payment" kicker="Manual one-time payment">
+                <form className="project-form" onSubmit={async (e) => {
+                  e.preventDefault();
+                  const fd = new FormData(e.target);
+                  const data = Object.fromEntries(fd.entries());
+                  await handleAction("POST", "/salaries/manual-pay", data);
+                  e.target.reset();
+                  await refreshAll(true);
+                }}>
+                  <div className="form-row">
+                    <select name="staffId" required>
+                      <option value="">Select staff member</option>
+                      {team.map(s => (
+                        <option key={s.id} value={s.id}>{s.fullName} — {s.companyName}</option>
+                      ))}
+                    </select>
+                    <select name="paymentType" required>
+                      <option value="extra">Extra Payment</option>
+                      <option value="bonus">Bonus</option>
+                      <option value="advance">Advance</option>
+                    </select>
+                  </div>
+                  <div className="form-row">
+                    <input name="amount" type="number" placeholder="Amount (₹)" required min="1" />
+                    <input name="companyId" type="hidden" value={selectedCompany !== "all" ? selectedCompany : ""} />
+                    <select name="companyId" style={{ display: selectedCompany !== "all" ? "none" : undefined }}>
+                      {companies.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </div>
+                  <input name="reason" placeholder="Reason (e.g. Onam bonus, project completion bonus)" required />
+                  <button type="submit" className="project-open-btn">Pay Now → Finance Auto-logged</button>
+                </form>
+              </SectionCard>
+            )}
+
+            {!canManagePeople && !isAccountant && (
               <SectionCard title="My Salary & Pay Slips" kicker="Personal Payroll">
                 <div className="salary-controls">
                   <select value={salaryMonth} onChange={(e) => setSalaryMonth(Number(e.target.value))}>
