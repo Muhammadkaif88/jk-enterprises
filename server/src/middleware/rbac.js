@@ -42,9 +42,13 @@ export function authorize(minRole) {
     }
 
     if (roleLevels[userRole] < roleLevels[minRole]) {
-      return res.status(403).json({
-        message: `Role '${userRole}' cannot access this action. Required role: ${minRole}.`
-      });
+      // Special case: Accountant staffCategory gets manager-level access for salary/finance routes
+      const isAccountant = currentUser.staffCategory === "Accountant";
+      if (!(isAccountant && roleLevels["manager"] >= roleLevels[minRole])) {
+        return res.status(403).json({
+          message: `Role '${userRole}' cannot access this action. Required role: ${minRole}.`
+        });
+      }
     }
     req.userRole = userRole;
     req.role = userRole;
