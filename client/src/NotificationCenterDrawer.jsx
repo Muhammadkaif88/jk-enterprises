@@ -1,0 +1,145 @@
+import { useMemo, useState } from "react";
+
+export default function NotificationCenterDrawer({
+  isOpen,
+  onClose,
+  inventory = [],
+  billing = [],
+  accounting = []
+}) {
+  const [readIds, setReadIds] = useState(new Set());
+
+  const notifications = useMemo(() => {
+    const list = [];
+
+    // 1. Out of stock & Low stock
+    inventory.forEach((i) => {
+      const q = Number(i.quantity || i.initialQty || 0);
+      const minS = Number(i.minStock || 5);
+      if (q <= 0) {
+        list.push({
+          id: `NOTIF-OUT-${i.id}`,
+          type: "danger",
+          icon: "🚨",
+          title: `Out of Stock: ${i.name || i.partName}`,
+          desc: `Stock is 0 PCS. Stock replenishment required immediately.`,
+          time: "Just now"
+        });
+      } else if (q <= minS) {
+        list.push({
+          id: `NOTIF-LOW-${i.id}`,
+          type: "warning",
+          icon: "⚠️",
+          title: `Low Stock Reorder: ${i.name || i.partName}`,
+          desc: `Current stock ${q} PCS is below reorder threshold (${minS} PCS).`,
+          time: "Today"
+        });
+      }
+    });
+
+    // 2. Pending Invoices
+    billing.forEach((b) => {
+      if (b.status === "Pending" || b.status === "Partially Paid") {
+        list.push({
+          id: `NOTIF-INV-${b.id}`,
+          type: "info",
+          icon: "💸",
+          title: `Pending Collection: Invoice #${b.invoiceNumber}`,
+          desc: `Customer ${b.customerName} has pending balance due.`,
+          time: b.invoiceDate || "Today"
+        });
+      }
+    });
+
+    // 3. System Data Protection Notice
+    list.push({
+      id: "NOTIF-SYS-DATA",
+      type: "success",
+      icon: "🛡️",
+      title: "System Data Backup Ready",
+      desc: "All ERP records are backed up and isolated per company environment.",
+      time: "System"
+    });
+
+    return list;
+  }, [inventory, billing]);
+
+  const unreadList = useMemo(() => {
+    return notifications.filter((n) => !readIds.has(n.id));
+  }, [notifications, readIds]);
+
+  const handleMarkAllRead = () => {
+    setReadIds(new Set(notifications.map((n) => n.id)));
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="drawer-backdrop" onClick={onClose} style={{ zIndex: 9999 }}>
+      <div
+        className="drawer-panel"
+        style={{ maxWidth: "480px", width: "100%", height: "100vh", borderRadius: 0, display: "flex", flexDirection: "column" }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="drawer-header" style={{ padding: "24px 24px 20px", display: "flex", flexDirection: "column", gap: "20px", flexShrink: 0, borderBottom: "1px solid var(--line)", background: "#ffffff", zIndex: 10 }}>
+          {/* Top Row: Title + Close */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", width: "100%" }}>
+            <div>
+              <span className="drawer-kicker">Unified Alerts</span>
+              <h2 className="drawer-title" style={{ margin: 0, fontSize: "20px", fontWeight: "700" }}>Notification Center</h2>
+            </div>
+            <button type="button" className="close-drawer-btn" onClick={onClose} style={{ marginTop: "-4px", marginRight: "-8px", padding: "8px", cursor: "pointer" }}>
+              ✕
+            </button>
+          </div>
+          
+          {/* Bottom Row: Unread count + Action Button */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
+            <span style={{ color: "var(--ink)", fontSize: "13px", fontWeight: "600", whiteSpace: "nowrap", paddingRight: "16px" }}>
+              {unreadList.length} unread notification{unreadList.length !== 1 ? "s" : ""}
+            </span>
+            <button type="button" className="btn-secondary" style={{ padding: "6px 14px", fontSize: "12px", whiteSpace: "nowrap", cursor: "pointer" }} onClick={handleMarkAllRead}>
+              ✓ Mark All Read
+            </button>
+          </div>
+        </div>
+
+        <div className="drawer-scroll-body" style={{ flex: 1, overflowY: "auto", padding: "20px 24px 24px" }}>
+          {unreadList.length ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+              {unreadList.map((notif) => (
+                <div
+                  key={notif.id}
+                  className={`inventory-summary-card ${notif.type === "danger" || notif.type === "warning" ? "warning" : ""}`}
+                  style={{ padding: "16px", position: "relative", display: "flex", flexDirection: "column", gap: "8px" }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
+                    <strong style={{ fontSize: "14px", display: "flex", alignItems: "center", gap: "8px", color: "var(--ink)", lineHeight: "1.4" }}>
+                      <span>{notif.icon}</span> <span>{notif.title}</span>
+                    </strong>
+                    <button
+                      type="button"
+                      className="clear-search-btn"
+                      style={{ position: "static", flexShrink: 0, marginTop: "-4px", marginRight: "-4px", padding: "4px", cursor: "pointer" }}
+                      onClick={() => setReadIds((prev) => new Set([...prev, notif.id]))}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div style={{ color: "var(--text-dark)", fontSize: "13px", lineHeight: "1.5" }}>{notif.desc}</div>
+                  <div style={{ color: "var(--muted)", fontSize: "11px", fontWeight: "600", marginTop: "2px" }}>{notif.time}</div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="radar-empty-state" style={{ padding: "40px", textAlign: "center" }}>
+              <span style={{ fontSize: "32px", display: "block", marginBottom: "8px" }}>🎉</span>
+              <strong>All Caught Up!</strong>
+              <p style={{ color: "var(--muted)", marginTop: "4px" }}>No new unread notifications at this time.</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

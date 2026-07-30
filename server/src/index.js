@@ -19,6 +19,7 @@ import { adminRouter } from "./routes/admin.js";
 import { salaryRouter } from "./routes/salary.js";
 import { revenueSummaryRouter } from "./routes/revenueSummary.js";
 import { printOrdersRouter } from "./routes/printOrders.js";
+import masterDataRoutes from "./routes/masterData.js";
 import { readDb, writeDb, initDb, pendingWrites, dbEventEmitter } from "./data/store.js";
 
 const app = express();
@@ -92,6 +93,7 @@ app.use("/api/admin", adminRouter);
 app.use("/api/salaries", salaryRouter);
 app.use("/api/revenue-summary", revenueSummaryRouter);
 app.use("/api/print-orders", printOrdersRouter);
+app.use("/api/master-data", masterDataRoutes);
 
 app.get("/api/events", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");

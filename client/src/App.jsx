@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import RecycleBinSection from "./RecycleBinSection";
+import InventoryWorkspace from "./InventoryWorkspace";
+import BillingWorkspace from "./BillingWorkspace";
+import SettingsWorkspace from "./SettingsWorkspace";
+import RevenueWorkspace from "./RevenueWorkspace";
+import ExecutiveDashboardWorkspace from "./ExecutiveDashboardWorkspace";
+import GlobalSearchModal from "./GlobalSearchModal";
+import NotificationCenterDrawer from "./NotificationCenterDrawer";
 
-const API_URL = import.meta.env.VITE_API_URL || 
+const API_URL = import.meta.env.VITE_API_URL ||
   (typeof window !== "undefined" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1"
     ? "/api"
     : "http://localhost:4000/api");
@@ -19,8 +26,47 @@ const sections = [
   { id: "staffTracking", icon: "ST", label: "Staff Tracking" },
   { id: "salary", icon: "SY", label: "Staff Salary" },
   { id: "tasks", icon: "TK", label: "Tasks" },
+  { id: "settings", icon: "SE", label: "Settings" },
   { id: "recycleBin", icon: "DB", label: "Deleted Items" }
 ];
+
+function NavIcon({ id, className = "nav-icon" }) {
+  const props = { className, width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" };
+  switch (id) {
+    case "overview":
+      return <svg {...props}><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>;
+    case "inventory":
+      return <svg {...props}><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>;
+    case "revenue":
+      return <svg {...props}><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>;
+    case "finance":
+      return <svg {...props}><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>;
+    case "investments":
+      return <svg {...props}><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>;
+    case "billing":
+      return <svg {...props}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>;
+    case "printOrders":
+      return <svg {...props}><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="7.5 4.21 12 6.81 16.5 4.21"/><polyline points="7.5 19.79 7.5 14.6 3 12"/><polyline points="21 12 16.5 14.6 16.5 19.79"/></svg>;
+    case "projects":
+      return <svg {...props}><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>;
+    case "notes":
+      return <svg {...props}><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>;
+    case "team":
+      return <svg {...props}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+    case "staffTracking":
+      return <svg {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>;
+    case "salary":
+      return <svg {...props}><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>;
+    case "tasks":
+      return <svg {...props}><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>;
+    case "recycleBin":
+      return <svg {...props}><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>;
+    case "settings":
+      return <svg {...props}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>;
+    default:
+      return <svg {...props}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>;
+  }
+}
 
 const staffRoleOptions = [
   { value: "account-staff", label: "Account Staff" },
@@ -234,7 +280,7 @@ function RevenueDashboard({ data, viewMode, setViewMode }) {
   // Short month label e.g. "2025-01" → "Jan '25"
   function shortMonth(key) {
     const [y, m] = key.split("-");
-    const label = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(m) - 1];
+    const label = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m) - 1];
     return `${label} '${y.slice(2)}`;
   }
 
@@ -599,7 +645,7 @@ function BrandLogo() {
   );
 }
 
-function DataTable({ columns, rows, onEdit, onDelete, canEdit, canDelete = false }) {
+function DataTable({ columns, rows, onEdit, onDelete, canEdit, canDelete = false, highlightTerm = "" }) {
   const [editingId, setEditingId] = useState(null);
   const [editData, setEditData] = useState({});
 
@@ -616,6 +662,14 @@ function DataTable({ columns, rows, onEdit, onDelete, canEdit, canDelete = false
   const handleSave = () => {
     onEdit(editData);
     setEditingId(null);
+  };
+  const highlightCell = (value) => {
+    if (!highlightTerm || (typeof value !== "string" && typeof value !== "number")) return value;
+    const text = String(value);
+    const escaped = highlightTerm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return text.split(new RegExp(`(${escaped})`, "ig")).map((part, index) =>
+      part.toLowerCase() === highlightTerm.toLowerCase() ? <mark key={`${part}-${index}`}>{part}</mark> : part
+    );
   };
 
   return (
@@ -657,9 +711,9 @@ function DataTable({ columns, rows, onEdit, onDelete, canEdit, canDelete = false
                         />
                       )
                     ) : column.render ? (
-                      column.render(row)
+                      highlightCell(column.render(row))
                     ) : (
-                      row[column.key]
+                      highlightCell(row[column.key])
                     )}
                   </td>
                 ))}
@@ -689,6 +743,312 @@ function DataTable({ columns, rows, onEdit, onDelete, canEdit, canDelete = false
           )}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function AccountingLoadingSkeleton() {
+  return <section className="accounting-loading" aria-label="Loading accounting data">
+    <div className="accounting-skeleton-heading" />
+    <div className="accounting-skeleton-ledger" />
+  </section>;
+}
+
+function AccountingWorkspace({
+  finance,
+  financeSummary,
+  billing,
+  companies,
+  showCompanyColumn,
+  canEdit,
+  canDelete,
+  onCreate,
+  onEdit,
+  onDelete,
+  expandedMonths,
+  setExpandedMonths,
+  expandedDays,
+  setExpandedDays
+}) {
+  const [filters, setFilters] = useState({
+    search: "",
+    from: "",
+    to: "",
+    category: "all",
+    type: "all",
+    vendor: "",
+    paymentMethod: "all",
+    minAmount: "",
+    maxAmount: "",
+    datePreset: ""
+  });
+  const [entryType, setEntryType] = useState(null);
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+
+  const updateFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
+  const resetFilters = () => setFilters({
+    search: "", from: "", to: "", category: "all", type: "all",
+    vendor: "", paymentMethod: "all", minAmount: "", maxAmount: "", datePreset: ""
+  });
+  const toDateKey = (date) => date.toISOString().slice(0, 10);
+  const setDatePreset = (preset) => {
+    const today = new Date();
+    const end = new Date(today);
+    const start = new Date(today);
+    if (preset === "today") {
+      // start and end stay today
+    } else if (preset === "thisWeek") {
+      const day = today.getDay();
+      const diffToMonday = today.getDate() - day + (day === 0 ? -6 : 1);
+      start.setDate(diffToMonday);
+    } else if (preset === "thisMonth") {
+      start.setDate(1);
+    }
+
+    if (preset === "custom") {
+      updateFilter("datePreset", "custom");
+    } else {
+      updateFilter("from", toDateKey(start));
+      updateFilter("to", toDateKey(end));
+      updateFilter("datePreset", preset);
+    }
+  };
+  const toggleExpanded = (key, isOpen, setter) => setter((current) => {
+    const withoutDefault = current.filter((entry) => entry !== "__default__");
+    return isOpen ? [...new Set([...withoutDefault, key])] : withoutDefault.filter((entry) => entry !== key);
+  });
+  const entryDate = (entry) => entry.entryDate || String(entry.createdAt || "").slice(0, 10);
+  const monthLabel = (monthKey) => new Intl.DateTimeFormat("en-IN", { month: "long", year: "numeric" })
+    .format(new Date(`${monthKey}-01T00:00:00`));
+  const dayLabel = (dayKey) => new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "short", year: "numeric" })
+    .format(new Date(`${dayKey}T00:00:00`));
+  const formatTime = (value) => value
+    ? new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit" }).format(new Date(value))
+    : "—";
+
+  const categories = useMemo(() => [...new Set(finance.map((entry) => entry.category).filter(Boolean))].sort(), [finance]);
+  const paymentMethods = useMemo(() => [...new Set(finance.map((entry) => entry.paymentMethod).filter(Boolean))].sort(), [finance]);
+  const hasVendors = useMemo(() => finance.some((entry) => Boolean(entry.vendor && String(entry.vendor).trim())), [finance]);
+
+  const filteredTransactions = useMemo(() => finance.filter((entry) => {
+    const date = entryDate(entry);
+    const haystack = [entry.category, entry.description, entry.vendor, entry.paymentMethod, entry.createdBy, entry.companyName, entry.amount, entry.notes]
+      .join(" ").toLowerCase();
+    const amount = Number(entry.amount || 0);
+    return (!filters.search || haystack.includes(filters.search.toLowerCase())) &&
+      (!filters.from || date >= filters.from) &&
+      (!filters.to || date <= filters.to) &&
+      (filters.category === "all" || entry.category === filters.category) &&
+      (filters.type === "all" || entry.transactionType === filters.type) &&
+      (!filters.vendor || String(entry.vendor || "").toLowerCase().includes(filters.vendor.toLowerCase())) &&
+      (filters.paymentMethod === "all" || entry.paymentMethod === filters.paymentMethod) &&
+      (!filters.minAmount || amount >= Number(filters.minAmount)) &&
+      (!filters.maxAmount || amount <= Number(filters.maxAmount));
+  }), [finance, filters]);
+
+  const groupedMonths = useMemo(() => {
+    const groups = new Map();
+    filteredTransactions.forEach((entry) => {
+      const day = entryDate(entry) || "Undated";
+      const month = day === "Undated" ? "Undated" : day.slice(0, 7);
+      if (!groups.has(month)) groups.set(month, new Map());
+      const days = groups.get(month);
+      if (!days.has(day)) days.set(day, []);
+      days.get(day).push(entry);
+    });
+    return [...groups.entries()]
+      .sort(([left], [right]) => right.localeCompare(left))
+      .map(([month, days]) => ({
+        month,
+        days: [...days.entries()].sort(([left], [right]) => right.localeCompare(left)).map(([day, transactions]) => ({ day, transactions }))
+      }));
+  }, [filteredTransactions]);
+
+  const totalsFor = (transactions) => transactions.reduce((total, entry) => {
+    const amount = Number(entry.amount || 0);
+    if (entry.transactionType === "income") total.income += amount;
+    else total.expense += amount;
+    total.count += 1;
+    return total;
+  }, { income: 0, expense: 0, count: 0 });
+
+  const cashBalance = finance.reduce((total, entry) => total + (entry.transactionType === "income" ? Number(entry.amount || 0) : -Number(entry.amount || 0)), 0);
+
+  const summaryCards = financeSummary ? [
+    ["Today's Income", financeSummary.today.income, "positive"],
+    ["Today's Expense", financeSummary.today.expense, "negative"],
+    ["Today's Profit", financeSummary.today.profit, "accent"],
+    ["This Month Income", financeSummary.month.income, "positive"],
+    ["This Month Expense", financeSummary.month.expense, "negative"],
+    ["This Month Profit", financeSummary.month.profit, "accent"],
+    ["Cash Balance", cashBalance, "balance"]
+  ] : [];
+
+  const activeAdvancedCount = [
+    hasVendors && filters.vendor,
+    filters.paymentMethod !== "all",
+    filters.minAmount,
+    filters.maxAmount
+  ].filter(Boolean).length;
+
+  const activeFilterChips = [
+    filters.datePreset && { key: "datePreset", label: { today: "Today", yesterday: "Yesterday", thisWeek: "This Week", last7: "Last 7 Days", thisMonth: "This Month", lastMonth: "Last Month", thisYear: "This Year", custom: "Custom dates" }[filters.datePreset] },
+    filters.search && { key: "search", label: `Search: ${filters.search}` },
+    filters.category !== "all" && { key: "category", label: filters.category },
+    filters.type !== "all" && { key: "type", label: filters.type },
+    hasVendors && filters.vendor && { key: "vendor", label: filters.vendor },
+    filters.paymentMethod !== "all" && { key: "paymentMethod", label: filters.paymentMethod },
+    filters.minAmount && { key: "minAmount", label: `Min ${currency(filters.minAmount)}` },
+    filters.maxAmount && { key: "maxAmount", label: `Max ${currency(filters.maxAmount)}` }
+  ].filter(Boolean);
+
+  const highlightMatch = (value) => {
+    const text = String(value || "—");
+    const query = filters.search.trim();
+    if (!query) return text;
+    const pieces = text.split(new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "ig"));
+    return pieces.map((piece, index) => piece.toLowerCase() === query.toLowerCase() ? <mark key={`${piece}-${index}`}>{piece}</mark> : piece);
+  };
+
+  const transactionColumns = [
+    ...(showCompanyColumn ? [{ key: "companyName", label: "Company", editable: false }] : []),
+    { key: "entryDate", label: "Date" },
+    { key: "transactionType", label: "Type" },
+    { key: "category", label: "Category", render: (row) => highlightMatch(row.category) },
+    { key: "description", label: "Description", render: (row) => highlightMatch(row.description) },
+    { key: "amount", label: "Amount", type: "number", render: (row) => highlightMatch(currency(row.amount)) },
+    { key: "vendor", label: "Vendor", editable: false, render: (row) => row.vendor || "—" },
+    { key: "paymentMethod", label: "Payment", editable: false, render: (row) => row.paymentMethod || "—" },
+    { key: "createdBy", label: "Created By", editable: false, render: (row) => row.createdBy || "—" },
+    { key: "createdAt", label: "Time", editable: false, render: (row) => formatTime(row.createdAt) }
+  ];
+
+  return (
+    <div className="accounting-workspace">
+      <section className="accounting-summary-grid">
+        {summaryCards.map(([label, value, tone]) => (
+          <article className={`accounting-summary-card ${tone}`} key={label}>
+            <span>{label}</span>
+            <strong>{currency(value)}</strong>
+          </article>
+        ))}
+      </section>
+
+      <section className="accounting-actions" aria-label="Quick accounting actions">
+        <div>
+          <p className="kicker">Quick actions</p>
+          <h2>Accounting workspace</h2>
+        </div>
+        {canEdit ? (
+          <div className="accounting-action-buttons">
+            <button type="button" className="accounting-action income" onClick={() => setEntryType("income")}>+ Income</button>
+            <button type="button" className="accounting-action expense" onClick={() => setEntryType("expense")}>+ Expense</button>
+            <button type="button" className="accounting-action purchase" onClick={() => setEntryType("purchase")}>+ Purchase</button>
+          </div>
+        ) : <p className="muted-copy">You have view-only access to accounting entries.</p>}
+      </section>
+
+      {entryType ? (
+        <section className="accounting-entry-panel">
+          <div className="accounting-entry-head">
+            <div><p className="kicker">New transaction</p><h3>Add {entryType}</h3></div>
+            <button type="button" className="btn-icon" onClick={() => setEntryType(null)}>×</button>
+          </div>
+          <form className="accounting-entry-form" onSubmit={(event) => {
+            event.preventDefault();
+            const data = Object.fromEntries(new FormData(event.target));
+            onCreate({ ...data, transactionType: entryType });
+            event.target.reset();
+            setEntryType(null);
+          }}>
+            <div className="form-group"><label>Category</label><input name="category" placeholder="Category" required /></div>
+            <div className="form-group"><label>Transaction date</label><input name="entryDate" type="date" required /></div>
+            <div className="form-group"><label>Amount (₹)</label><input name="amount" type="number" min="0" placeholder="Amount" required /></div>
+            <div className="form-group wide"><label>Description</label><input name="description" placeholder="Description" required /></div>
+            <button type="submit">Save transaction</button>
+          </form>
+        </section>
+      ) : null}
+
+      <section className="accounting-filter-bar" aria-label="Transaction filters">
+        <div className="accounting-filter-status">
+          <div><strong>{groupedMonths[0]?.month === "Undated" ? "Undated" : groupedMonths[0]?.month ? monthLabel(groupedMonths[0].month) : "No matching month"}</strong><span>{filteredTransactions.length} transaction{filteredTransactions.length === 1 ? "" : "s"}</span></div>
+          <div className="accounting-date-shortcuts">
+            {[['today', 'Today'], ['thisWeek', 'This Week'], ['thisMonth', 'This Month'], ['custom', 'Custom']].map(([key, label]) => (
+              <button type="button" className={filters.datePreset === key ? "active" : ""} onClick={() => setDatePreset(key)} key={key}>{label}</button>
+            ))}
+          </div>
+        </div>
+
+        {filters.datePreset === "custom" ? (
+          <div className="accounting-custom-date-row">
+            <label><span>From Date</span><input type="date" value={filters.from} onChange={(event) => updateFilter("from", event.target.value)} /></label>
+            <label><span>To Date</span><input type="date" value={filters.to} onChange={(event) => updateFilter("to", event.target.value)} /></label>
+          </div>
+        ) : null}
+
+        <div className="accounting-filter-primary">
+          <label className="accounting-search"><span>Search</span><input value={filters.search} onChange={(event) => updateFilter("search", event.target.value)} placeholder="Search transactions" /></label>
+          <label><span>Transaction Type</span><select value={filters.type} onChange={(event) => updateFilter("type", event.target.value)}><option value="all">All types</option><option value="income">Income</option><option value="expense">Expense</option><option value="purchase">Purchase</option></select></label>
+          <label><span>Category</span><select value={filters.category} onChange={(event) => updateFilter("category", event.target.value)}><option value="all">All categories</option>{categories.map((category) => <option value={category} key={category}>{category}</option>)}</select></label>
+          <div className="accounting-filter-more-toggle">
+            <button type="button" className={`accounting-more-filters-btn ${showMoreFilters ? "active" : ""}`} onClick={() => setShowMoreFilters((prev) => !prev)}>
+              <span>More Filters</span>
+              {activeAdvancedCount > 0 ? <span className="accounting-filter-badge">{activeAdvancedCount}</span> : null}
+              <span className="accounting-disclosure-icon">{showMoreFilters ? "▲" : "▼"}</span>
+            </button>
+          </div>
+        </div>
+
+        {showMoreFilters ? (
+          <div className="accounting-more-filters-panel">
+            <label><span>Payment Method</span><select value={filters.paymentMethod} onChange={(event) => updateFilter("paymentMethod", event.target.value)}><option value="all">All methods</option>{paymentMethods.map((method) => <option value={method} key={method}>{method}</option>)}</select></label>
+            {hasVendors ? (
+              <label><span>Vendor</span><input value={filters.vendor} onChange={(event) => updateFilter("vendor", event.target.value)} placeholder="Vendor name" /></label>
+            ) : null}
+            <label><span>Min Amount</span><input type="number" min="0" value={filters.minAmount} onChange={(event) => updateFilter("minAmount", event.target.value)} placeholder="Min ₹" /></label>
+            <label><span>Max Amount</span><input type="number" min="0" value={filters.maxAmount} onChange={(event) => updateFilter("maxAmount", event.target.value)} placeholder="Max ₹" /></label>
+            <div className="accounting-more-filters-actions">
+              <button type="button" className="accounting-reset" onClick={resetFilters}>Reset filters</button>
+            </div>
+          </div>
+        ) : null}
+
+        {activeFilterChips.length ? <div className="accounting-filter-chips"><span>Active filters</span>{activeFilterChips.map((chip) => <button type="button" key={chip.key} onClick={() => updateFilter(chip.key, chip.key === "datePreset" ? "" : chip.key === "category" || chip.key === "type" || chip.key === "paymentMethod" ? "all" : "")}>{chip.label} <b>×</b></button>)}<button type="button" className="clear-all" onClick={resetFilters}>Clear all</button></div> : null}
+        {filters.search ? <p className="accounting-search-results">{filteredTransactions.length} result{filteredTransactions.length === 1 ? "" : "s"} found</p> : null}
+      </section>
+
+      <section className="accounting-ledger">
+        <div className="accounting-ledger-head"><div><p className="kicker">Monthly ledger</p><h2>Transactions</h2></div><span>{filteredTransactions.length} entries</span></div>
+        {groupedMonths.length ? groupedMonths.map((month, index) => {
+          const monthTransactions = month.days.flatMap((day) => day.transactions);
+          const monthTotals = totalsFor(monthTransactions);
+          const monthOpen = expandedMonths.includes(month.month) || (expandedMonths.includes("__default__") && index === 0);
+          return <details className="accounting-month" key={month.month} open={monthOpen} onToggle={(event) => toggleExpanded(month.month, event.currentTarget.open, setExpandedMonths)}>
+            <summary>
+              <div><span className="accounting-disclosure">⌄</span><strong>{month.month === "Undated" ? month.month : monthLabel(month.month)}</strong></div>
+              <div className="accounting-totals"><span>Income <b>{currency(monthTotals.income)}</b></span><span>Expense <b>{currency(monthTotals.expense)}</b></span><span>Profit <b>{currency(monthTotals.income - monthTotals.expense)}</b></span><span>{monthTotals.count} transactions</span></div>
+            </summary>
+            <div className="accounting-month-content">
+              <div className="accounting-days">
+                {month.days.map((day) => {
+                  const dayTotals = totalsFor(day.transactions);
+                  const dayKey = `${month.month}-${day.day}`;
+                  return <details className="accounting-day" key={day.day} open={expandedDays.includes(dayKey)} onToggle={(event) => toggleExpanded(dayKey, event.currentTarget.open, setExpandedDays)}>
+                    <summary>
+                      <div><span className="accounting-disclosure">⌄</span><strong>{day.day === "Undated" ? day.day : dayLabel(day.day)}</strong></div>
+                      <div className="accounting-totals day"><span>Income <b>{currency(dayTotals.income)}</b></span><span>Expense <b>{currency(dayTotals.expense)}</b></span><span>Profit <b>{currency(dayTotals.income - dayTotals.expense)}</b></span><span>{dayTotals.count} transactions</span></div>
+                    </summary>
+                    <div className="accounting-transaction-table">
+                      <DataTable columns={transactionColumns} rows={day.transactions} canEdit={canEdit} canDelete={canDelete} onEdit={onEdit} onDelete={onDelete} highlightTerm={filters.search} />
+                    </div>
+                  </details>;
+                })}
+              </div>
+            </div>
+          </details>;
+        }) : <div className="accounting-empty"><div className="accounting-empty-icon">⌁</div><strong>{finance.length ? "No transactions match these filters." : "Your accounting workspace is ready."}</strong><span>{finance.length ? "Reset your filters to review transactions from another period." : "Create your first transaction to start organizing your financial activity."}</span>{canEdit ? <button type="button" onClick={() => setEntryType("expense")}>Create First Transaction</button> : null}</div>}
+      </section>
     </div>
   );
 }
@@ -798,7 +1158,7 @@ function InvestmentSection({
     event.preventDefault();
     const formData = new FormData(event.target);
     const data = Object.fromEntries(formData);
-    
+
     const result = await handleAction("POST", "/investments/transaction", {
       ...data,
       investorId: activeTxInvestor.id
@@ -1041,6 +1401,9 @@ export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem("token"));
   const [activeSection, setActiveSection] = useState("overview");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => localStorage.getItem("erp_sidebar_collapsed") === "true");
+  const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
+  const [isNotificationCenterOpen, setIsNotificationCenterOpen] = useState(false);
   const [companies, setCompanies] = useState([]);
   const [selectedCompany, setSelectedCompany] = useState(() => {
     const savedUser = JSON.parse(localStorage.getItem("user") || "null");
@@ -1051,6 +1414,8 @@ export default function App() {
   const [finance, setFinance] = useState([]);
   const [financeSummary, setFinanceSummary] = useState(null);
   const [financeSearchDate, setFinanceSearchDate] = useState("");
+  const [accountingExpandedMonths, setAccountingExpandedMonths] = useState(["__default__"]);
+  const [accountingExpandedDays, setAccountingExpandedDays] = useState([]);
   const [revenueSummary, setRevenueSummary] = useState(null);
   const [revenueViewMode, setRevenueViewMode] = useState("combined");
   const [printOrders, setPrintOrders] = useState([]);
@@ -1106,7 +1471,7 @@ export default function App() {
   const canManageInvestments = ["admin", "manager"].includes(requestRole);
   const allowedSectionIds = new Set(
     sectionAccessByRole[accessProfileKey] ||
-      sectionAccessByRole.technician
+    sectionAccessByRole.technician
   );
   const availableCompanies = isAdmin
     ? companies
@@ -1168,10 +1533,10 @@ export default function App() {
     () =>
       currentStaffMember
         ? [...staffTracking.attendance]
-            .filter(
-              (entry) => Number(entry.staffId) === Number(currentStaffMember.id) && String(entry.date || "") === todayDateKey
-            )
-            .sort((left, right) => Number(right.id) - Number(left.id))[0] || null
+          .filter(
+            (entry) => Number(entry.staffId) === Number(currentStaffMember.id) && String(entry.date || "") === todayDateKey
+          )
+          .sort((left, right) => Number(right.id) - Number(left.id))[0] || null
         : null,
     [currentStaffMember, staffTracking.attendance, todayDateKey]
   );
@@ -1397,7 +1762,7 @@ export default function App() {
           if (data.type === "update") {
             refreshAll(true);
           }
-        } catch (err) {}
+        } catch (err) { }
       };
     };
     connectSSE();
@@ -1584,17 +1949,17 @@ export default function App() {
     const staffPool = team.length
       ? team
       : [
-          { id: "fallback-ajay", fullName: "Ajay" },
-          { id: "fallback-arjun", fullName: "Arjun" },
-          { id: "fallback-karthik", fullName: "Karthik" }
-        ];
+        { id: "fallback-ajay", fullName: "Ajay" },
+        { id: "fallback-arjun", fullName: "Arjun" },
+        { id: "fallback-karthik", fullName: "Karthik" }
+      ];
 
     return staffPool.slice(0, 6).map((member, index) => {
       const assignedTasks = tasks.filter((task) => Number(task.assigneeId) === Number(member.id));
       const score = assignedTasks.length
         ? Math.round(
-            assignedTasks.reduce((sum, task) => sum + (TASK_STATUS_WEIGHTS[task.status] || 35), 0) / assignedTasks.length
-          )
+          assignedTasks.reduce((sum, task) => sum + (TASK_STATUS_WEIGHTS[task.status] || 35), 0) / assignedTasks.length
+        )
         : [42, 68, 91, 57, 76, 88][index] || 40;
 
       return {
@@ -1612,10 +1977,10 @@ export default function App() {
     () =>
       currentEmployee
         ? tasks.filter(
-            (task) =>
-              Number(task.assigneeId) === Number(currentEmployee.id) ||
-              Number(task.secondaryAssigneeId || 0) === Number(currentEmployee.id)
-          )
+          (task) =>
+            Number(task.assigneeId) === Number(currentEmployee.id) ||
+            Number(task.secondaryAssigneeId || 0) === Number(currentEmployee.id)
+        )
         : [],
     [currentEmployee, tasks]
   );
@@ -1757,11 +2122,11 @@ export default function App() {
       current.map((line, lineIndex) =>
         lineIndex === index
           ? {
-              ...line,
-              inventoryId,
-              description: selectedItem?.partName || line.description,
-              price: selectedItem?.unitCost || line.price
-            }
+            ...line,
+            inventoryId,
+            description: selectedItem?.partName || line.description,
+            price: selectedItem?.unitCost || line.price
+          }
           : line
       )
     );
@@ -1925,7 +2290,7 @@ export default function App() {
         reader.onerror = () => reject(new Error("Failed to read file"));
         reader.readAsText(file);
       });
-      
+
       const payload = JSON.parse(text);
       if (!payload || !Array.isArray(payload.companies)) {
         throw new Error("Invalid backup file format.");
@@ -1985,245 +2350,201 @@ export default function App() {
   }
 
   return (
-    <div className="app-shell">
-      <aside className={`sidebar ${isSidebarOpen ? "open" : ""}`}>
-        <button className="sidebar-close" onClick={() => setIsSidebarOpen(false)}>✕</button>
-        <div>
-          <BrandLogo />
-          <p className="brand-eyebrow">JK Enterprises</p>
-          <h1>Company Control Panel</h1>
+    <div className={`app-shell ${isSidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+      <aside className={`sidebar ${isSidebarOpen ? "open" : ""} ${isSidebarCollapsed ? "collapsed" : ""}`}>
+        <div className="sidebar-brand-container">
+          <div className="brand-logo-wrap">
+            <BrandLogo />
+          </div>
+          <div className="brand-titles">
+            <span className="brand-name">JK Enterprises</span>
+            <span className="brand-sub">ERP Control Center</span>
+          </div>
+          <button
+            type="button"
+            className="sidebar-close-btn"
+            onClick={() => setIsSidebarOpen(false)}
+            title="Close menu"
+          >
+            ✕
+          </button>
         </div>
 
         <nav className="nav-list">
-          {visibleSections.map((section) => (
-            <button
-              key={section.id}
-              className={activeSection === section.id ? "nav-item active" : "nav-item"}
-              onClick={() => {
-                setActiveSection(section.id);
-                setIsSidebarOpen(false);
-              }}
-            >
-              {section.label}
-            </button>
-          ))}
+          {visibleSections.map((section) => {
+            const isActive = activeSection === section.id;
+            return (
+              <button
+                key={section.id}
+                className={`nav-item ${isActive ? "active" : ""}`}
+                onClick={() => {
+                  setActiveSection(section.id);
+                  setIsSidebarOpen(false);
+                }}
+                title={section.label}
+              >
+                <NavIcon id={section.id} className="nav-icon" />
+                <span className="nav-label">{section.label}</span>
+                {isActive ? <span className="nav-active-indicator" /> : null}
+              </button>
+            );
+          })}
         </nav>
 
         <div className="sidebar-footer">
-          <p className="sidebar-user">{user.fullName}</p>
-          <button className="nav-item" onClick={() => { handleLogout(); setIsSidebarOpen(false); }}>
-            Sign Out
+          <button
+            type="button"
+            className="sidebar-collapse-toggle"
+            onClick={() => {
+              setIsSidebarCollapsed((prev) => {
+                const next = !prev;
+                localStorage.setItem("erp_sidebar_collapsed", String(next));
+                return next;
+              });
+            }}
+            title={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            <span className="collapse-icon">{isSidebarCollapsed ? "❯" : "❮"}</span>
+            <span className="collapse-label">Collapse Sidebar</span>
           </button>
+
+          <div className="sidebar-user-card">
+            <div className="user-avatar">{user?.fullName ? user.fullName[0].toUpperCase() : "U"}</div>
+            <div className="user-info">
+              <strong className="user-name">{user?.fullName}</strong>
+              <span className="user-role-badge">{role}</span>
+            </div>
+            <button
+              type="button"
+              className="logout-btn"
+              onClick={() => { handleLogout(); setIsSidebarOpen(false); }}
+              title="Sign Out"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            </button>
+          </div>
         </div>
       </aside>
 
       <main className="main-area">
         <header className="topbar">
-          <button className="sidebar-toggle" onClick={() => setIsSidebarOpen(true)}>☰</button>
-          <div>
-            <p className="kicker">Authenticated Session</p>
-            <h2>{role.toUpperCase()} access</h2>
+          <div className="topbar-left">
+            <button className="sidebar-toggle" onClick={() => setIsSidebarOpen(true)} title="Open navigation">☰</button>
+            <div className="topbar-breadcrumb">
+              <span className="topbar-kicker">ERP Workspace</span>
+              <h2 className="topbar-title">
+                {sections.find((s) => s.id === activeSection)?.label || activeSection}
+              </h2>
+            </div>
           </div>
-          <div className="topbar-controls">
-            <select value={selectedCompany} onChange={(event) => setSelectedCompany(event.target.value)}>
-              {isAdmin ? <option value="all">All Companies</option> : null}
-              {availableCompanies.map((company) => (
-                <option key={company.id} value={company.id}>
-                  {company.name}
-                </option>
-              ))}
-            </select>
+
+          <div className="topbar-right">
+            {/* Global Search Trigger */}
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ display: "flex", alignItems: "center", gap: "6px", padding: "6px 12px", fontSize: "13px" }}
+              onClick={() => setIsGlobalSearchOpen(true)}
+            >
+              <span>🔍 Search</span>
+              <span className="kbd-shortcut-pill">Ctrl + K</span>
+            </button>
+
+            {/* Notification Center Trigger */}
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ padding: "6px 10px", fontSize: "14px", position: "relative" }}
+              onClick={() => setIsNotificationCenterOpen(true)}
+              title="Notifications"
+            >
+              🔔
+              <span className="notification-badge-dot" />
+            </button>
+
+            <div className="company-selector-pill">
+              <span className="company-pill-icon">🏢</span>
+              <select value={selectedCompany} onChange={(event) => setSelectedCompany(event.target.value)}>
+                {isAdmin ? <option value="all">All Companies (Global)</option> : null}
+                {availableCompanies.map((company) => (
+                  <option key={company.id} value={company.id}>
+                    {company.name}
+                  </option>
+                ))}
+              </select>
+              <span className="select-arrow">▼</span>
+            </div>
+
+            <div className="user-profile-badge">
+              <div className="user-badge-avatar">{user?.fullName ? user.fullName[0].toUpperCase() : "U"}</div>
+              <div className="user-badge-text">
+                <strong>{user?.fullName}</strong>
+                <span>{role.toUpperCase()}</span>
+              </div>
+            </div>
           </div>
         </header>
 
+        {/* Global Modals */}
+        <GlobalSearchModal
+          isOpen={isGlobalSearchOpen}
+          onClose={() => setIsGlobalSearchOpen(false)}
+          billing={billing}
+          inventory={inventory}
+          companies={companies}
+          setActiveSection={setActiveSection}
+        />
+
+        <NotificationCenterDrawer
+          isOpen={isNotificationCenterOpen}
+          onClose={() => setIsNotificationCenterOpen(false)}
+          inventory={inventory}
+          billing={billing}
+          accounting={finance}
+        />
+
         {message ? <div className="alert">{message}</div> : null}
 
-        {activeSection === "overview" && overview ? (
-          <>
-            <section className="stat-grid">
-              <div className="stat-card">
-                <span>Revenue</span>
-                <strong>{currency(overview.totals.revenue)}</strong>
-              </div>
-              <div className="stat-card">
-                <span>Purchases</span>
-                <strong>{currency(overview.totals.purchases)}</strong>
-              </div>
-              <div className="stat-card">
-                <span>Expenses</span>
-                <strong>{currency(overview.totals.expenses)}</strong>
-              </div>
-              <div className="stat-card accent">
-                <span>Real Profit</span>
-                <strong>{currency(overview.totals.profit)}</strong>
-              </div>
-            </section>
-
-            {selectedCompany === "all" ? (
-              <div className="section-stack">
-                <div className="company-overview-grid">
-                  {overview.companyBreakdown.map((company) => (
-                    <article key={company.id} className="company-overview-card">
-                      <div className="company-overview-head">
-                        <div>
-                          <p className="kicker">Company Summary</p>
-                          <h3>{company.name}</h3>
-                        </div>
-                      </div>
-                      <p className="company-overview-copy">{companyProfiles[company.name] || "Business unit summary."}</p>
-                      <div className="company-overview-metrics">
-                        <div><span>Revenue</span><strong>{currency(company.revenue)}</strong></div>
-                        <div><span>Purchases</span><strong>{currency(company.purchases)}</strong></div>
-                        <div><span>Expenses</span><strong>{currency(company.expenses)}</strong></div>
-                        <div><span>Profit</span><strong>{currency(company.profit)}</strong></div>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-
-                <div className="two-col">
-                  <TrendChart title="Monthly Profit / Expense" data={overview.monthlyTrend} />
-                  <TrendChart title="Yearly Profit / Expense" data={overview.yearlyTrend} />
-                </div>
-
-                <SectionCard title="System Data Management" kicker="Admin global controls">
-                  <div className="project-card-grid">
-                    <article className="project-card">
-                      <div className="project-card-head">
-                        <div>
-                          <p className="kicker">Export</p>
-                          <h3>Download Full Backup</h3>
-                        </div>
-                        <button type="button" className="project-open-btn" onClick={handleExport}>
-                          Download
-                        </button>
-                      </div>
-                      <p className="project-copy">Download a complete JSON backup of the system database, including all companies, inventory, staff, projects, and finance records.</p>
-                    </article>
-                    
-                    <article className="project-card">
-                      <div className="project-card-head">
-                        <div>
-                          <p className="kicker">Import</p>
-                          <h3>Restore / Upload Data</h3>
-                        </div>
-                        <label className="project-open-btn" style={{ cursor: "pointer", textAlign: "center", display: "inline-block", margin: 0, padding: "8px 16px", background: "#f1ede5", color: "#1d1b16", border: "1px solid #d6c6b5", borderRadius: "999px", fontSize: "14px", fontWeight: 500 }}>
-                          Upload JSON
-                          <input type="file" accept="application/json" style={{ display: "none" }} onChange={handleImport} />
-                        </label>
-                      </div>
-                      <p className="project-copy">Upload a previously downloaded JSON backup. <strong>Warning:</strong> This will completely overwrite the existing data!</p>
-                    </article>
-                  </div>
-                </SectionCard>
-              </div>
-            ) : (
-              <div className="two-col">
-                <SectionCard title="Low Stock Radar" kicker="Critical inventory">
-                  <DataTable
-                    columns={[
-                      { key: "partName", label: "Part" },
-                      { key: "category", label: "Category" },
-                      { key: "stockQty", label: "Qty" },
-                      { key: "lowStockThreshold", label: "Threshold" }
-                    ]}
-                    rows={overview.lowStock}
-                    canEdit={false} canDelete={isAdmin}
-                  />
-                </SectionCard>
-
-                <SectionCard title="Operations Snapshot" kicker="Live counters">
-                  <div className="snapshot-list">
-                    <div className="snapshot-row"><span>Active projects</span><strong>{overview.activeProjects}</strong></div>
-                    <div className="snapshot-row"><span>Ideas awaiting conversion</span><strong>{overview.notesAwaitingConversion}</strong></div>
-                    <div className="snapshot-row"><span>Present today</span><strong>{overview.presentToday}</strong></div>
-                    <div className="snapshot-row"><span>Open doubts</span><strong>{overview.openDoubts}</strong></div>
-                    <div className="snapshot-row"><span>Open complaints</span><strong>{overview.openComplaints}</strong></div>
-                  </div>
-                </SectionCard>
-              </div>
-            )}
-          </>
+        {activeSection === "overview" ? (
+          <ExecutiveDashboardWorkspace
+            billing={billing}
+            inventory={inventory}
+            finance={finance}
+            accounting={finance}
+            companies={companies}
+            selectedCompany={selectedCompany}
+            selectedCompanyInfo={selectedCompanyInfo}
+            role={role}
+            isAdmin={isAdmin}
+            setActiveSection={setActiveSection}
+            SectionCard={SectionCard}
+          />
         ) : null}
 
         {activeSection === "inventory" ? (
-          <SectionCard title="Stock Management" kicker="Inventory Dashboard">
-            <form
-              className="form-grid"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const data = Object.fromEntries(new FormData(event.target));
-                handleAction("POST", "/inventory", withSelectedCompany(data));
-                event.target.reset();
-              }}
-            >
-              <input name="partName" placeholder="Part name" required />
-              <input name="category" placeholder="Category" required />
-              <input name="partValue" placeholder="Value" />
-              <input name="stockQty" type="number" placeholder="Qty" required />
-              <input name="lowStockThreshold" type="number" placeholder="Low stock limit" required />
-              <input name="unitCost" type="number" placeholder="Unit cost" required />
-              <button type="submit">Add Component</button>
-            </form>
-
-            <div className="inventory-toolbar">
-              <input
-                value={inventorySearch}
-                onChange={(event) => setInventorySearch(event.target.value)}
-                placeholder="Search stock item, category, value, package, supplier"
-              />
-            </div>
-
-            <div className="inventory-alert-grid">
-              {inventory.filter((item) => Number(item.stockQty) <= Number(item.lowStockThreshold || 0)).length ? (
-                inventory
-                  .filter((item) => Number(item.stockQty) <= Number(item.lowStockThreshold || 0))
-                  .map((item) => (
-                    <div key={item.id} className="inventory-alert-card">
-                      <strong>{item.partName}</strong>
-                      <span>Qty {item.stockQty} / Low stock {item.lowStockThreshold}</span>
-                    </div>
-                  ))
-              ) : (
-                <div className="task-empty">No low stock alerts for this company.</div>
-              )}
-            </div>
-
-            <DataTable
-              columns={[
-                ...(showCompanyColumn ? [{ key: "companyName", label: "Company", editable: false }] : []),
-                { key: "partName", label: "Part" },
-                { key: "category", label: "Category" },
-                { key: "partValue", label: "Value" },
-                { key: "stockQty", label: "Qty", type: "number" },
-                { key: "lowStockThreshold", label: "Low Stock", type: "number" },
-                {
-                  key: "stockAlert",
-                  label: "Alert",
-                  editable: false,
-                  render: (row) => (Number(row.stockQty) <= Number(row.lowStockThreshold || 0) ? "Low Stock" : "OK")
-                },
-                { key: "unitCost", label: "Unit Cost", type: "number", render: (row) => currency(row.unitCost) }
-              ]}
-              rows={filteredInventory}
-              canEdit={role !== "technician"}
-              canDelete={isAdmin}
-              onEdit={(data) => handleAction("PUT", `/inventory/${data.id}`, data)}
-              onDelete={(id) => handleAction("DELETE", `/inventory/${id}`)}
-            />
-          </SectionCard>
+          <InventoryWorkspace
+            inventory={inventory}
+            selectedCompany={selectedCompany}
+            showCompanyColumn={showCompanyColumn}
+            role={role}
+            isAdmin={isAdmin}
+            handleAction={handleAction}
+            withSelectedCompany={withSelectedCompany}
+            DataTable={DataTable}
+            SectionCard={SectionCard}
+          />
         ) : null}
 
-        {activeSection === "revenue" && revenueSummary ? (
-          <RevenueDashboard
-            data={revenueSummary}
-            viewMode={revenueViewMode}
-            setViewMode={setRevenueViewMode}
+        {activeSection === "revenue" ? (
+          <RevenueWorkspace
+            billing={billing}
+            accounting={finance}
+            inventory={inventory}
+            selectedCompanyInfo={selectedCompanyInfo}
+            role={role}
+            isAdmin={isAdmin}
+            SectionCard={SectionCard}
           />
-        ) : activeSection === "revenue" ? (
-          <SectionCard title="Revenue Summary" kicker="Loading...">
-            <p className="muted-copy">Fetching revenue data…</p>
-          </SectionCard>
         ) : null}
 
         {activeSection === "finance" ? (
@@ -2232,102 +2553,24 @@ export default function App() {
               <p className="muted-copy">Manager or admin access is required for daily and monthly accounting control.</p>
             </SectionCard>
           ) : (
-            <div className="section-stack">
-              {financeSummary ? (
-                <section className="stat-grid">
-                  <div className="stat-card">
-                    <span>Today Expense</span>
-                    <strong>{currency(financeSummary.today.expense)}</strong>
-                  </div>
-                  <div className="stat-card">
-                    <span>Month Expense</span>
-                    <strong>{currency(financeSummary.month.expense)}</strong>
-                  </div>
-                  <div className="stat-card">
-                    <span>Today Profit</span>
-                    <strong>{currency(financeSummary.today.profit)}</strong>
-                  </div>
-                  <div className="stat-card accent">
-                    <span>Month Profit</span>
-                    <strong>{currency(financeSummary.month.profit)}</strong>
-                  </div>
-                </section>
-              ) : null}
-
-              <SectionCard title="Expense and Cash Tracking" kicker="Daily and monthly accounting">
-                {canEditFinance ? (
-                  <form
-                    className="form-grid"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const data = Object.fromEntries(new FormData(event.target));
-                      handleAction("POST", "/finance", withSelectedCompany(data));
-                      event.target.reset();
-                    }}
-                  >
-                    <div className="form-group">
-                      <label>Transaction Type</label>
-                      <select name="transactionType" required defaultValue="expense">
-                        <option value="expense">Expense</option>
-                        <option value="income">Income</option>
-                        <option value="purchase">Purchase</option>
-                      </select>
-                    </div>
-
-                    <div className="form-group">
-                      <label>Category</label>
-                      <input name="category" placeholder="Category" required />
-                    </div>
-
-                    <div className="form-group">
-                      <label>Transaction Date</label>
-                      <input name="entryDate" type="date" required />
-                    </div>
-
-                    <div className="form-group">
-                      <label>Amount (₹)</label>
-                      <input name="amount" type="number" placeholder="Amount" required />
-                    </div>
-
-                    <div className="form-group wide">
-                      <label>Description</label>
-                      <input name="description" placeholder="Description" required />
-                    </div>
-
-                    <button type="submit" style={{ height: "fit-content", alignSelf: "end" }}>Log Entry</button>
-                  </form>
-                ) : (
-                  <p className="muted-copy">Investor access is view only. Accounting entries can be created, edited, and deleted only by admin or manager accounts.</p>
-                )}
-
-                <div className="finance-toolbar">
-                  <div className="form-group" style={{ maxWidth: "240px" }}>
-                    <label>Filter by Date</label>
-                    <input
-                      type="date"
-                      value={financeSearchDate}
-                      onChange={(event) => setFinanceSearchDate(event.target.value)}
-                    />
-                  </div>
-                </div>
-
-                <DataTable
-                  columns={[
-                    ...(showCompanyColumn ? [{ key: "companyName", label: "Company", editable: false }] : []),
-                    { key: "entryDate", label: "Date" },
-                    { key: "transactionType", label: "Type" },
-                    { key: "category", label: "Category" },
-                    { key: "description", label: "Description" },
-                    { key: "amount", label: "Amount", type: "number", render: (row) => currency(row.amount) }
-                  ]}
-                  rows={filteredFinance}
-                  canEdit={canEditFinance}
-                  canDelete={isAdmin && canEditFinance}
-                  onEdit={(data) => handleAction("PUT", `/finance/${data.id}`, data)}
-                  onDelete={(id) => handleAction("DELETE", `/finance/${id}`)}
-                />
-              </SectionCard>
-            </div>
+            <>
+              <AccountingWorkspace
+                finance={finance}
+                financeSummary={financeSummary}
+                billing={billing}
+                companies={companies}
+                showCompanyColumn={showCompanyColumn}
+                canEdit={canEditFinance}
+                canDelete={isAdmin && canEditFinance}
+                onCreate={(data) => handleAction("POST", "/finance", withSelectedCompany(data))}
+                onEdit={(data) => handleAction("PUT", `/finance/${data.id}`, data)}
+                onDelete={(id) => handleAction("DELETE", `/finance/${id}`)}
+                expandedMonths={accountingExpandedMonths}
+                setExpandedMonths={setAccountingExpandedMonths}
+                expandedDays={accountingExpandedDays}
+                setExpandedDays={setAccountingExpandedDays}
+              />
+            </>
           )
         ) : null}
 
@@ -2355,311 +2598,19 @@ export default function App() {
               <p className="muted-copy">Manager or admin access is required for billing and invoice control.</p>
             </SectionCard>
           ) : (
-            <div className="section-stack">
-              {selectedCompanyInfo ? (
-                <SectionCard title="Company Payment Details" kicker="Used automatically in bills">
-                  <div className="billing-payment-preview">
-                    <div className="payment-method-box">
-                      <h3>PAYMENT METHOD</h3>
-                      <div className="payment-lines">
-                        <div><strong>Bank</strong><span>{selectedCompanyInfo.bankName || "-"}</span></div>
-                        <div><strong>AC NO</strong><span>{selectedCompanyInfo.accountNumber || "-"}</span></div>
-                        <div><strong>IFSC</strong><span>{selectedCompanyInfo.ifsc || "-"}</span></div>
-                        <div><strong>UPI ID</strong><span>{selectedCompanyInfo.upiId || "-"}</span></div>
-                        <div><strong>Email</strong><span>{selectedCompanyInfo.email || "-"}</span></div>
-                      </div>
-                      <p className="payment-thanks">THANK YOU FOR YOUR BUSINESS</p>
-                    </div>
-                  </div>
-
-                  <form
-                    className="form-grid"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const data = Object.fromEntries(new FormData(event.target));
-                      handleAction("PUT", `/companies/${selectedCompanyInfo.id}`, data);
-                    }}
-                  >
-                    <input name="name" defaultValue={selectedCompanyInfo.name} placeholder="Company name" />
-                    <input name="phone" defaultValue={selectedCompanyInfo.phone || ""} placeholder="Phone" />
-                    <input name="email" defaultValue={selectedCompanyInfo.email || ""} placeholder="Email" />
-                    <input name="bankName" defaultValue={selectedCompanyInfo.bankName || ""} placeholder="Bank name" />
-                    <input name="accountNumber" defaultValue={selectedCompanyInfo.accountNumber || ""} placeholder="Account number" />
-                    <input name="ifsc" defaultValue={selectedCompanyInfo.ifsc || ""} placeholder="IFSC" />
-                    <input name="totalValuation" type="number" defaultValue={selectedCompanyInfo.totalValuation || 10000000} placeholder="Total Company Valuation" />
-                    <input name="upiId" defaultValue={selectedCompanyInfo.upiId || ""} placeholder="UPI ID" className="wide" />
-                    <textarea name="address" defaultValue={selectedCompanyInfo.address || ""} placeholder="Company address" className="wide tall" />
-                    <button type="submit">Update Company Billing Details</button>
-                  </form>
-                </SectionCard>
-              ) : null}
-
-              <SectionCard title="Billing Desk" kicker="Simple invoice format">
-                <p className="muted-copy">Invoice number is generated automatically in continuous order when you create the bill.</p>
-                <form
-                  className="form-grid"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const data = Object.fromEntries(new FormData(event.target));
-                    data.lineItems = billingLines.map((line) => ({
-                      inventoryId: line.inventoryId ? Number(line.inventoryId) : null,
-                      description: line.description,
-                      qty: Number(line.qty || 0),
-                      price: Number(line.price || 0),
-                      total: Number(line.qty || 0) * Number(line.price || 0)
-                    }));
-                    handleAction("POST", "/billing", withSelectedCompany(data));
-                    setBillingLines([{ inventoryId: "", description: "", qty: 1, price: 0 }]);
-                    event.target.reset();
-                  }}
-                >
-                  <div className="form-group">
-                    <label>Customer Name</label>
-                    <input name="customerName" placeholder="Bill to / customer name" required />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Customer Phone</label>
-                    <input name="customerPhone" placeholder="Customer phone" />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Invoice Date (Issue Date)</label>
-                    <input name="invoiceDate" type="date" required />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Due Date</label>
-                    <input name="dueDate" type="date" />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Bill Type</label>
-                    <input name="billType" placeholder="Bill type" required />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Payment Method</label>
-                    <input name="paymentMethod" defaultValue="Bank / UPI" placeholder="Payment method" />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Status</label>
-                    <select name="status" defaultValue="Draft">
-                      <option value="Draft">Draft</option>
-                      <option value="Sent">Sent</option>
-                      <option value="Paid">Paid</option>
-                      <option value="Overdue">Overdue</option>
-                    </select>
-                  </div>
-
-                  <div className="form-group">
-                    <label>Discount (₹)</label>
-                    <input name="discount" type="number" placeholder="Discount" />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Paid Amount (₹)</label>
-                    <input name="paidAmount" type="number" placeholder="Paid amount" />
-                  </div>
-
-                  <div className="form-group wide">
-                    <label>Customer Address</label>
-                    <textarea name="customerAddress" placeholder="Customer address" className="tall" />
-                  </div>
-
-                  <div className="form-group wide">
-                    <label>Footer Note / Thank You Note</label>
-                    <textarea name="description" placeholder="Footer note / thank you note" className="tall" />
-                  </div>
-
-                  <button type="submit" style={{ gridColumn: "1 / -1" }}>Create Printable Bill</button>
-                </form>
-
-                <div className="billing-line-editor">
-                  <div className="billing-line-head">
-                    <strong>Bill Items</strong>
-                    <button className="print-btn" type="button" onClick={addBillingLine}>Add Row</button>
-                  </div>
-                  <p className="muted-copy">Select a component to auto-fill description and price. Saved paid bills update inventory stock and accounting income automatically.</p>
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>No</th>
-                          <th>Component</th>
-                          <th>Description</th>
-                          <th>Qty</th>
-                          <th>Price</th>
-                          <th>Total</th>
-                          <th>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {billingLines.map((line, index) => (
-                          <tr key={`line-${index}`}>
-                            <td>{index + 1}</td>
-                            <td>
-                              <select
-                                className="edit-input"
-                                value={line.inventoryId}
-                                onChange={(event) => selectBillingInventory(index, event.target.value)}
-                              >
-                                <option value="">Custom Item</option>
-                                {inventory.map((item) => (
-                                  <option key={item.id} value={item.id}>
-                                    {item.partName}
-                                  </option>
-                                ))}
-                              </select>
-                            </td>
-                            <td>
-                              <input
-                                className="edit-input"
-                                value={line.description}
-                                onChange={(event) => updateBillingLine(index, "description", event.target.value)}
-                              />
-                            </td>
-                            <td>
-                              <input
-                                className="edit-input"
-                                type="number"
-                                value={line.qty}
-                                onChange={(event) => updateBillingLine(index, "qty", event.target.value)}
-                              />
-                            </td>
-                            <td>
-                              <input
-                                className="edit-input"
-                                type="number"
-                                value={line.price}
-                                onChange={(event) => updateBillingLine(index, "price", event.target.value)}
-                              />
-                            </td>
-                            <td>{currency(Number(line.qty || 0) * Number(line.price || 0))}</td>
-                            <td>
-                              <button className="btn-icon delete" type="button" onClick={() => removeBillingLine(index)}>
-                                Delete
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </SectionCard>
-
-              <div className="billing-card-grid">
-                {billing.map((bill) => {
-                  const company = companies.find((entry) => Number(entry.id) === Number(bill.companyId));
-                  return (
-                    <article key={bill.id} className="billing-card">
-                      <div className="billing-card-head">
-                        <div>
-                          <p className="kicker">Invoice</p>
-                          <h3>{bill.invoiceNumber}</h3>
-                        </div>
-                        <div className="billing-card-actions">
-                          <button className="print-btn" onClick={() => printBill(bill)}>Print</button>
-                          {isAdmin ? <button className="btn-icon delete" onClick={() => handleAction("DELETE", `/billing/${bill.id}`)}>Delete</button> : null}
-                        </div>
-                      </div>
-
-                      <div className="billing-meta-grid">
-                        <div>
-                          <strong>{company?.name || bill.companyName}</strong>
-                          <p>{company?.address || ""}</p>
-                          <p>{company?.phone || ""}</p>
-                          <p>{company?.email || ""}</p>
-                        </div>
-                        <div>
-                          <strong>Bill To</strong>
-                          <p>{bill.customerName}</p>
-                          <p>{bill.customerAddress || ""}</p>
-                          <p>{bill.customerPhone || ""}</p>
-                        </div>
-                      </div>
-
-                      <div className="billing-meta-grid">
-                        <div>
-                          <strong>Invoice Date</strong>
-                          <p>{bill.invoiceDate}</p>
-                        </div>
-                        <div>
-                          <strong>Due Date</strong>
-                          <p>{bill.dueDate || "-"}</p>
-                        </div>
-                        <div>
-                          <strong>Status</strong>
-                          <p>{bill.status}</p>
-                        </div>
-                        <div>
-                          <strong>Payment Method</strong>
-                          <p>{bill.paymentMethod}</p>
-                        </div>
-                      </div>
-
-                      <div className="billing-auto-strip">
-                        <div className="billing-auto-item">
-                          <strong>Accounting Sync</strong>
-                          <span>{bill.financeLogId ? `Income posted: ${currency(bill.paidAmount || bill.amount)}` : "Not posted yet"}</span>
-                        </div>
-                        <div className="billing-auto-item">
-                          <strong>Stock Sync</strong>
-                          <span>
-                            {bill.inventoryAdjustments?.length
-                              ? bill.inventoryAdjustments.map((item) => `${item.partName} -${item.qty}`).join(", ")
-                              : "No inventory items linked"}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="table-wrap">
-                        <table>
-                          <thead>
-                            <tr>
-                              <th>No</th>
-                              <th>Description</th>
-                              <th>Qty</th>
-                              <th>Price</th>
-                              <th>Total</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {(bill.lineItems || []).map((item, index) => (
-                              <tr key={`${bill.id}-${index}`}>
-                                <td>{index + 1}</td>
-                                <td>{item.description}</td>
-                                <td>{item.qty}</td>
-                                <td>{currency(item.price)}</td>
-                                <td>{currency(item.total)}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-
-                      <div className="billing-summary">
-                        <div><span>Sub Total</span><strong>{currency(bill.subtotal)}</strong></div>
-                        <div><span>Discount</span><strong>{currency(bill.discount || 0)}</strong></div>
-                        <div><span>Paid</span><strong>{currency(bill.paidAmount || 0)}</strong></div>
-                        <div><span>Balance Due</span><strong>{currency(bill.balanceDue)}</strong></div>
-                      </div>
-
-                      <div className="billing-foot">
-                        <p>{bill.description || "Thank you for your business."}</p>
-                        {company ? (
-                          <p>
-                            Bank: {company.bankName} | A/C: {company.accountNumber} | IFSC: {company.ifsc} | UPI: {company.upiId}
-                          </p>
-                        ) : null}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            </div>
+            <BillingWorkspace
+              billing={billing}
+              inventory={inventory}
+              companies={companies}
+              selectedCompanyInfo={selectedCompanyInfo}
+              showCompanyColumn={showCompanyColumn}
+              role={role}
+              isAdmin={isAdmin}
+              handleAction={handleAction}
+              withSelectedCompany={withSelectedCompany}
+              DataTable={DataTable}
+              SectionCard={SectionCard}
+            />
           )
         ) : null}
 
@@ -3043,8 +2994,8 @@ export default function App() {
                   <select value={salaryYear} onChange={(e) => setSalaryYear(Number(e.target.value))}>
                     {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
                   </select>
-                  <button 
-                    type="button" 
+                  <button
+                    type="button"
                     className="save-row-btn"
                     onClick={() => handleAction("POST", "/salaries/calculate", { month: salaryMonth, year: salaryYear, companyId: selectedCompany })}
                   >
@@ -3065,7 +3016,7 @@ export default function App() {
                             {salary.status.toUpperCase()}
                           </span>
                         </div>
-                        
+
                         <div className="salary-metrics">
                           <div className="salary-metric">
                             <span>Days Worked</span>
@@ -3085,17 +3036,17 @@ export default function App() {
                           <div className="salary-edit-fields">
                             <div className="input-group">
                               <label>Bonus</label>
-                              <input 
-                                type="number" 
-                                defaultValue={salary.bonus} 
+                              <input
+                                type="number"
+                                defaultValue={salary.bonus}
                                 onBlur={(e) => handleAction("PATCH", `/salaries/${salary.id}`, { bonus: Number(e.target.value) })}
                               />
                             </div>
                             <div className="input-group">
                               <label>Deduction</label>
-                              <input 
-                                type="number" 
-                                defaultValue={salary.deduction} 
+                              <input
+                                type="number"
+                                defaultValue={salary.deduction}
                                 onBlur={(e) => handleAction("PATCH", `/salaries/${salary.id}`, { deduction: Number(e.target.value) })}
                               />
                             </div>
@@ -3119,7 +3070,7 @@ export default function App() {
                             </button>
                           )}
                         </div>
-                        
+
                         {salary.status === 'paid' && (
                           <p className="muted-copy" style={{ marginTop: "12px" }}>
                             Paid on {new Date(salary.paidAt).toLocaleDateString("en-IN")}
@@ -3157,12 +3108,12 @@ export default function App() {
                             {salary.status.toUpperCase()}
                           </span>
                         </div>
-                        
+
                         <div className="project-block">
                           <strong>Days Logged & Base Wage</strong>
                           <p>{salary.workUnits} days @ {currency(salary.dailyWage)} = {currency(salary.baseAmount)}</p>
                         </div>
-                        
+
                         <div className="project-block">
                           <strong>Adjustments</strong>
                           <p>Bonus: {currency(salary.bonus || 0)} | Deductions: {currency(salary.deduction || 0)}</p>
@@ -3172,7 +3123,7 @@ export default function App() {
                           <span>Net Payable</span>
                           <strong>{currency(salary.finalAmount)}</strong>
                         </div>
-                        
+
                         {salary.status === 'paid' && (
                           <div className="project-block" style={{ marginTop: "12px", borderTop: "1px solid var(--border)", paddingTop: "12px" }}>
                             <strong>Paid On</strong>
@@ -3192,71 +3143,67 @@ export default function App() {
 
         {activeSection === "team" ? (
           <div className="section-stack">
-            {role === "admin" ? (
+            {role === "admin" && pendingUsers.length > 0 ? (
               <SectionCard title="Signup Approvals" kicker="Admin acceptance required">
                 <div className="approval-card-grid">
-                  {pendingUsers.length ? (
-                    pendingUsers.map((pendingUser) => (
-                      <article key={pendingUser.id} className="approval-card">
-                        <div className="approval-card-head">
-                          <div>
-                            <p className="kicker">Pending Signup</p>
-                            <h3>{pendingUser.fullName}</h3>
-                          </div>
-                          <span className="project-badge">Pending</span>
+                  {pendingUsers.map((pendingUser) => (
+                    <article key={pendingUser.id} className="approval-card">
+                      <div className="approval-card-head">
+                        <div>
+                          <p className="kicker">Pending Signup</p>
+                          <h3>{pendingUser.fullName}</h3>
                         </div>
-                        <p className="project-copy">{pendingUser.email}</p>
-                        <div className="project-block">
-                          <strong>Assigned Company</strong>
-                          <select name="companyId" defaultValue={companies[0]?.id ?? ""} form={`approve-user-${pendingUser.id}`} required>
-                            <option value="" disabled>Select company</option>
-                            {companies.map((company) => (
-                              <option key={company.id} value={company.id}>
-                                {company.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="project-block">
-                          <strong>Employee Category</strong>
-                          <select
-                            name="accessProfile"
-                            defaultValue={approvalAccessOptions[0].value}
-                            form={`approve-user-${pendingUser.id}`}
-                            required
-                          >
-                            {approvalAccessOptions.map((option) => (
-                              <option key={option.value} value={option.value}>
-                                {option.label}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="project-block">
-                          <strong>Status</strong>
-                          <p>Waiting for admin company and category assignment.</p>
-                        </div>
-                        <form
-                          id={`approve-user-${pendingUser.id}`}
-                          className="approval-actions"
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            const data = Object.fromEntries(new FormData(event.target));
-                            handleAction("POST", `/auth/pending/${pendingUser.id}/approve`, data);
-                          }}
+                        <span className="project-badge">Pending</span>
+                      </div>
+                      <p className="project-copy">{pendingUser.email}</p>
+                      <div className="project-block">
+                        <strong>Assigned Company</strong>
+                        <select name="companyId" defaultValue={companies[0]?.id ?? ""} form={`approve-user-${pendingUser.id}`} required>
+                          <option value="" disabled>Select company</option>
+                          {companies.map((company) => (
+                            <option key={company.id} value={company.id}>
+                              {company.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="project-block">
+                        <strong>Employee Category</strong>
+                        <select
+                          name="accessProfile"
+                          defaultValue={approvalAccessOptions[0].value}
+                          form={`approve-user-${pendingUser.id}`}
+                          required
                         >
-                          <button type="submit" className="save-row-btn">
-                            Approve
-                          </button>
-                          <button type="button" className="btn-icon delete" onClick={() => handleAction("POST", `/auth/pending/${pendingUser.id}/reject`)}>
-                            Reject
-                          </button>
-                        </form>
-                      </article>
-                    ))
-                  ) : (
-                    <div className="task-empty">No pending signup approvals.</div>
-                  )}
+                          {approvalAccessOptions.map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {option.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="project-block">
+                        <strong>Status</strong>
+                        <p>Waiting for admin company and category assignment.</p>
+                      </div>
+                      <form
+                        id={`approve-user-${pendingUser.id}`}
+                        className="approval-actions"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          const data = Object.fromEntries(new FormData(event.target));
+                          handleAction("POST", `/auth/pending/${pendingUser.id}/approve`, data);
+                        }}
+                      >
+                        <button type="submit" className="save-row-btn">
+                          Approve
+                        </button>
+                        <button type="button" className="btn-icon delete" onClick={() => handleAction("POST", `/auth/pending/${pendingUser.id}/reject`)}>
+                          Reject
+                        </button>
+                      </form>
+                    </article>
+                  ))}
                 </div>
               </SectionCard>
             ) : null}
@@ -3321,13 +3268,13 @@ export default function App() {
                   { key: "staffCategory", label: "Category", options: employeeCategoryOptions },
                   ...(isAdmin
                     ? [
-                        {
-                          key: "secondaryCompanyId",
-                          label: "Extra Access",
-                          options: [{ value: "", label: "No extra access" }, ...companies.map((company) => ({ value: String(company.id), label: company.name }))],
-                          render: (row) => row.secondaryCompanyName || "No extra access"
-                        }
-                      ]
+                      {
+                        key: "secondaryCompanyId",
+                        label: "Extra Access",
+                        options: [{ value: "", label: "No extra access" }, ...companies.map((company) => ({ value: String(company.id), label: company.name }))],
+                        render: (row) => row.secondaryCompanyName || "No extra access"
+                      }
+                    ]
                     : []),
                   { key: "dailyWage", label: "Daily Wage", type: "number", render: (row) => currency(row.dailyWage), editable: isAdmin },
                   { key: "attendanceStatus", label: "Current Status", editable: false }
@@ -3586,7 +3533,7 @@ export default function App() {
                     <h3>My Stats</h3>
                   </div>
                 </div>
-                
+
                 <section className="stat-grid" style={{ marginBottom: "24px" }}>
                   <div className="stat-card">
                     <span>Days Worked This Month</span>
@@ -3601,7 +3548,7 @@ export default function App() {
                     <strong>{visibleComplaintRows.filter(r => r.status !== 'Resolved').length}</strong>
                   </div>
                 </section>
-                
+
                 <div className="project-card-grid">
                   <article className="project-card">
                     <div className="project-card-head">
@@ -3699,7 +3646,7 @@ export default function App() {
                 >
                   <div className="task-form-card">
                     <p className="kicker">Task Define Area</p>
-                    
+
                     <div className="form-group">
                       <label>Task Name</label>
                       <input name="title" placeholder="Task name" required />
@@ -3997,6 +3944,19 @@ export default function App() {
               ) : null}
             </SectionCard>
           </div>
+        ) : null}
+
+        {activeSection === "settings" ? (
+          <SettingsWorkspace
+            inventory={inventory}
+            billing={billing}
+            selectedCompanyInfo={selectedCompanyInfo}
+            role={role}
+            isAdmin={isAdmin}
+            API_URL={API_URL}
+            handleAction={handleAction}
+            SectionCard={SectionCard}
+          />
         ) : null}
 
         {activeSection === "recycleBin" ? (

@@ -133,7 +133,46 @@ const seedData = {
       approvedBy: "System"
     }
   ],
-  investorTransactions: []
+  investorTransactions: [],
+  masterData: {
+    categories: [
+      { id: "cat-1", name: "Microcontrollers & Dev Boards", desc: "Arduino, ESP32, Raspberry Pi boards", status: "Active" },
+      { id: "cat-2", name: "Sensors & Actuators", desc: "Temperature, Motion, Ultrasonic, Motors", status: "Active" },
+      { id: "cat-3", name: "Power Supply & Drivers", desc: "Buck converters, LiPo chargers, Adapters", status: "Active" },
+      { id: "cat-4", name: "Passive Components", desc: "Resistors, Capacitors, Diodes, LEDs", status: "Active" },
+      { id: "cat-5", name: "Display Modules", desc: "OLED, LCD 16x02, TFT Touchscreens", status: "Active" },
+      { id: "cat-6", name: "3D Printing Supplies", desc: "PLA, PETG, TPU Filaments & Nozzles", status: "Active" }
+    ],
+    suppliers: [
+      { id: "sup-1", name: "Robocraze", contact: "+91 9876543210", email: "support@robocraze.com", site: "robocraze.com", status: "Active" },
+      { id: "sup-2", name: "Element14", contact: "+91 8001234567", email: "sales@element14.com", site: "element14.com", status: "Active" },
+      { id: "sup-3", name: "Digikey India", contact: "+1 8003444539", email: "sales@digikey.com", site: "digikey.com", status: "Active" }
+    ],
+    units: [
+      { id: "unit-1", code: "PCS", name: "Pieces", desc: "Standard unit count for items", status: "Active" },
+      { id: "unit-2", code: "MTR", name: "Meters", desc: "Wire and ribbon cable length", status: "Active" },
+      { id: "unit-3", code: "ROL", name: "Rolls", desc: "Solder wire & tape rolls", status: "Active" },
+      { id: "unit-4", code: "SET", name: "Sets / Kits", desc: "Bundled component sets", status: "Active" },
+      { id: "unit-5", code: "KG", name: "Kilograms", desc: "Filament spool weights", status: "Active" }
+    ],
+    brands: [
+      { id: "brand-1", name: "Arduino Official", origin: "Italy", status: "Active" },
+      { id: "brand-2", name: "Raspberry Pi Foundation", origin: "United Kingdom", status: "Active" },
+      { id: "brand-3", name: "Texas Instruments", origin: "United States", status: "Active" },
+      { id: "brand-4", name: "Espressif Systems", origin: "China", status: "Active" }
+    ],
+    locations: [
+      { id: "loc-1", code: "LOC-A1", shelf: "Shelf A1", bin: "Bin 01", desc: "Microcontrollers & dev kits", status: "Active" },
+      { id: "loc-2", code: "LOC-B2", shelf: "Shelf B2", bin: "Bin 04", desc: "Sensors & display modules", status: "Active" },
+      { id: "loc-3", code: "LOC-FIL", shelf: "Cabinet 3D", bin: "Rack 01", desc: "PLA / PETG Filaments", status: "Active" }
+    ],
+    paymentMethods: [
+      { id: "pm-1", name: "UPI (Google Pay / PhonePe / Paytm)", type: "Digital UPI", status: "Active" },
+      { id: "pm-2", name: "Bank Transfer (NEFT / RTGS / IMPS)", type: "Bank Account", status: "Active" },
+      { id: "pm-3", name: "Cash Payment", type: "Physical Cash", status: "Active" },
+      { id: "pm-4", name: "Cheque Payment", type: "Bank Cheque", status: "Active" }
+    ]
+  }
 };
 
 let currentCompanies = seedData.companies;
@@ -439,7 +478,8 @@ function normalizeDb(data) {
     investments: (data.investments || seedData.investments).map(normalizeInvestment),
     investorTransactions: (data.investorTransactions || seedData.investorTransactions || []).map(normalizeInvestorTransaction),
     salaries: (data.salaries || seedData.salaries || []).map(normalizeSalary),
-    users
+    users,
+    masterData: data.masterData || seedData.masterData
   };
 }
 
@@ -511,7 +551,15 @@ async function processBase64Uploads(obj) {
   // Recurse into other properties
   for (const key of Object.keys(obj)) {
     if (key !== "dataUrl") {
-      obj[key] = await processBase64Uploads(obj[key]);
+      if (typeof obj[key] === "string" && obj[key].startsWith("data:image/")) {
+        try {
+          obj[key] = await uploadBase64ToR2(obj[key], key);
+        } catch (err) {
+          console.error(`Failed to upload ${key} to Cloudflare R2:`, err);
+        }
+      } else {
+        obj[key] = await processBase64Uploads(obj[key]);
+      }
     }
   }
 

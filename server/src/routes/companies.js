@@ -18,14 +18,27 @@ companiesRouter.put("/:id", authorize("manager"), (req, res) => {
 
   Object.assign(company, {
     name: req.body.name ?? company.name,
+    logo: req.body.logo !== undefined ? req.body.logo : company.logo,
     code: req.body.code ?? company.code,
+    businessType: req.body.businessType ?? company.businessType,
+    description: req.body.description ?? company.description,
     address: req.body.address ?? company.address,
+    city: req.body.city ?? company.city,
+    state: req.body.state ?? company.state,
+    country: req.body.country ?? company.country,
+    pinCode: req.body.pinCode ?? company.pinCode,
     phone: req.body.phone ?? company.phone,
     email: req.body.email ?? company.email,
+    website: req.body.website ?? company.website,
     bankName: req.body.bankName ?? company.bankName,
+    accountHolder: req.body.accountHolder ?? company.accountHolder,
     accountNumber: req.body.accountNumber ?? company.accountNumber,
     ifsc: req.body.ifsc ?? company.ifsc,
+    branch: req.body.branch ?? company.branch,
     upiId: req.body.upiId ?? company.upiId,
+    gstNumber: req.body.gstNumber ?? company.gstNumber,
+    panNumber: req.body.panNumber ?? company.panNumber,
+    registrationNumber: req.body.registrationNumber ?? company.registrationNumber,
     totalValuation: req.body.totalValuation !== undefined ? Number(req.body.totalValuation) : company.totalValuation
   });
 
