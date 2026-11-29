@@ -176,6 +176,7 @@ const seedData = {
 };
 
 let currentCompanies = seedData.companies;
+let seededCompanyIdsOut = [];
 
 function getCompanyMeta(companyId) {
   return currentCompanies.find((entry) => entry.id === Number(companyId)) || currentCompanies[0];
@@ -420,14 +421,18 @@ function normalizeAttendanceLog(entry) {
 
 function normalizeDb(data) {
   const storedCompanies = data.companies || seedData.companies;
-  // Merge: ensure every seed company exists in DB (add new ones, keep existing)
-  const existingIds = new Set(storedCompanies.map((c) => c.id));
+  // Seed companies are merged in only ONCE per company id (tracked in seededCompanyIds),
+  // so a company the admin deletes later never comes back after a restart.
+  const alreadySeeded = new Set(data.seededCompanyIds || storedCompanies.map((c) => c.id));
   const merged = [...storedCompanies];
+  const mergedIds = new Set(merged.map((c) => c.id));
   for (const seedCompany of seedData.companies) {
-    if (!existingIds.has(seedCompany.id)) {
+    if (!alreadySeeded.has(seedCompany.id) && !mergedIds.has(seedCompany.id)) {
       merged.push(seedCompany);
+      mergedIds.add(seedCompany.id);
     }
   }
+  seededCompanyIdsOut = [...new Set([...alreadySeeded, ...seedData.companies.map((c) => c.id)])];
   currentCompanies = merged;
 
   // Build initial staff list from stored data
@@ -465,6 +470,8 @@ function normalizeDb(data) {
     ...seedData,
     ...data,
     companies: currentCompanies.map(normalizeCompany),
+    seededCompanyIds: seededCompanyIdsOut,
+    lastCompanyId: Math.max(Number(data.lastCompanyId) || 0, ...currentCompanies.map((c) => Number(c.id) || 0)),
     staff: staffList,
     inventory: (data.inventory || seedData.inventory).map((entry) => withCompany(entry)),
     finance: (data.finance || seedData.finance).map((entry) => withCompany(entry)),

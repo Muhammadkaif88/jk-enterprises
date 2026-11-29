@@ -27,6 +27,7 @@ const sections = [
   { id: "salary", icon: "SY", label: "Staff Salary" },
   { id: "tasks", icon: "TK", label: "Tasks" },
   { id: "settings", icon: "SE", label: "Settings" },
+  { id: "companies", icon: "CO", label: "Companies" },
   { id: "recycleBin", icon: "DB", label: "Deleted Items" }
 ];
 
@@ -415,6 +416,167 @@ function RevenueDashboard({ data, viewMode, setViewMode }) {
               </article>
             ))}
           </div>
+        </SectionCard>
+      )}
+    </div>
+  );
+}
+
+const COMPANY_FIELDS = [
+  ["businessType", "Business type (e.g. Education, Manufacturing)"],
+  ["description", "Short description"],
+  ["phone", "Phone"],
+  ["email", "Email"],
+  ["address", "Address"],
+  ["city", "City"],
+  ["upiId", "UPI ID (for invoices)"]
+];
+
+function CompaniesSection({ companies, onCreate, onUpdate, onArchive, onRestore, onDelete, onCheckUsage }) {
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [editData, setEditData] = useState({});
+  const [pendingDelete, setPendingDelete] = useState(null); // { company, usage }
+  const [confirmText, setConfirmText] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const active = companies.filter((c) => c.isActive !== false);
+  const archived = companies.filter((c) => c.isActive === false);
+
+  async function startDelete(company) {
+    setBusy(true);
+    try {
+      const usage = await onCheckUsage(company.id);
+      setConfirmText("");
+      setPendingDelete({ company, usage });
+    } catch (error) {
+      window.alert(error.message || "Couldn't check company data.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function usageSummary(usage) {
+    return Object.entries(usage?.live || {}).map(([key, count]) => `${count} ${key}`).join(", ");
+  }
+
+  function renderCard(company) {
+    const isArchived = company.isActive === false;
+    const isEditing = editingId === company.id;
+    return (
+      <article key={company.id} className="project-card" style={isArchived ? { opacity: 0.75 } : undefined}>
+        {isEditing ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            <input value={editData.name || ""} onChange={(e) => setEditData({ ...editData, name: e.target.value })} placeholder="Company name" />
+            {COMPANY_FIELDS.map(([key, label]) => (
+              <input key={key} value={editData[key] || ""} onChange={(e) => setEditData({ ...editData, [key]: e.target.value })} placeholder={label} />
+            ))}
+            <div style={{ display: "flex", gap: "8px" }}>
+              <button type="button" className="project-open-btn" disabled={!String(editData.name || "").trim()} onClick={async () => { await onUpdate(company.id, editData); setEditingId(null); }}>Save</button>
+              <button type="button" className="filter-btn" onClick={() => setEditingId(null)}>Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="project-card-head">
+              <div>
+                <p className="kicker">ID {company.id} · {company.code}</p>
+                <h3>{company.name}</h3>
+              </div>
+              <span style={{
+                fontSize: "12px", fontWeight: 600, padding: "3px 10px", borderRadius: "999px", whiteSpace: "nowrap",
+                background: isArchived ? "#eee" : "#1a6b2a22", color: isArchived ? "#666" : "#1a6b2a"
+              }}>{isArchived ? "Archived" : "Active"}</span>
+            </div>
+            {company.description && <p className="project-copy">{company.description}</p>}
+            <div style={{ fontSize: "13px", color: "#666", display: "flex", flexDirection: "column", gap: "2px", margin: "8px 0" }}>
+              {company.businessType && <span>🏷 {company.businessType}</span>}
+              {company.phone && <span>📞 {company.phone}</span>}
+              {company.email && <span>✉️ {company.email}</span>}
+              {(company.city || company.address) && <span>📍 {[company.address, company.city].filter(Boolean).join(", ")}</span>}
+            </div>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
+              <button type="button" className="filter-btn" onClick={() => { setEditingId(company.id); setEditData({ ...company }); }}>Edit</button>
+              {isArchived ? (
+                <button type="button" className="filter-btn" onClick={() => onRestore(company.id)}>Restore</button>
+              ) : (
+                <button type="button" className="filter-btn" onClick={() => { if (window.confirm(`Archive "${company.name}"? It will be hidden from company pickers and forms. Its data is kept and you can restore it any time.`)) onArchive(company.id); }}>Archive</button>
+              )}
+              <button type="button" className="filter-btn" style={{ color: "#c0392b" }} disabled={busy} onClick={() => startDelete(company)}>Delete</button>
+            </div>
+          </>
+        )}
+      </article>
+    );
+  }
+
+  return (
+    <div className="section-stack">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+        <span style={{ fontSize: "13px", color: "#666" }}>{active.length} active · {archived.length} archived</span>
+        <button type="button" className="filter-btn active" onClick={() => setShowForm(!showForm)}>
+          {showForm ? "← Back" : "+ Add Company"}
+        </button>
+      </div>
+
+      {showForm && (
+        <SectionCard title="New Company" kicker="Admin only">
+          <form className="project-form" onSubmit={async (e) => {
+            e.preventDefault();
+            const form = e.target;
+            const data = Object.fromEntries(new FormData(form).entries());
+            const created = await onCreate(data);
+            if (created) { form.reset(); setShowForm(false); }
+          }}>
+            <input name="name" placeholder="Company name *" required />
+            {COMPANY_FIELDS.map(([key, label]) => (
+              <input key={key} name={key} placeholder={label} />
+            ))}
+            <button type="submit" className="project-open-btn">Create Company</button>
+          </form>
+        </SectionCard>
+      )}
+
+      {pendingDelete && (
+        <SectionCard title={`Delete "${pendingDelete.company.name}"?`} kicker="Permanent action">
+          {pendingDelete.usage?.liveTotal > 0 ? (
+            <>
+              <p className="muted-copy">
+                This company still has data: <strong>{usageSummary(pendingDelete.usage)}</strong>. It can't be deleted while it has data, because those records would be lost. Archive it instead — it disappears from pickers and forms, and you can restore it later.
+              </p>
+              <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+                {pendingDelete.company.isActive !== false && (
+                  <button type="button" className="project-open-btn" onClick={async () => { await onArchive(pendingDelete.company.id); setPendingDelete(null); }}>Archive instead</button>
+                )}
+                <button type="button" className="filter-btn" onClick={() => setPendingDelete(null)}>Close</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="muted-copy">
+                This company has no data. Deleting it is permanent. Type <strong>{pendingDelete.company.name}</strong> to confirm.
+              </p>
+              <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder="Type the company name" style={{ marginTop: "8px" }} />
+              <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+                <button
+                  type="button" className="project-open-btn" style={{ background: "#c0392b" }}
+                  disabled={confirmText.trim().toLowerCase() !== pendingDelete.company.name.trim().toLowerCase()}
+                  onClick={async () => { await onDelete(pendingDelete.company.id); setPendingDelete(null); }}
+                >Delete permanently</button>
+                <button type="button" className="filter-btn" onClick={() => setPendingDelete(null)}>Cancel</button>
+              </div>
+            </>
+          )}
+        </SectionCard>
+      )}
+
+      <SectionCard title={`Companies (${active.length})`} kicker="Active">
+        {active.length ? <div className="project-card-grid">{active.map(renderCard)}</div> : <div className="task-empty">No active companies.</div>}
+      </SectionCard>
+
+      {archived.length > 0 && (
+        <SectionCard title={`Archived (${archived.length})`} kicker="Hidden from pickers">
+          <div className="project-card-grid">{archived.map(renderCard)}</div>
         </SectionCard>
       )}
     </div>
@@ -1404,6 +1566,7 @@ export default function App() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => localStorage.getItem("erp_sidebar_collapsed") === "true");
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
   const [isNotificationCenterOpen, setIsNotificationCenterOpen] = useState(false);
+  const [allCompanies, setAllCompanies] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [selectedCompany, setSelectedCompany] = useState(() => {
     const savedUser = JSON.parse(localStorage.getItem("user") || "null");
@@ -1605,7 +1768,8 @@ export default function App() {
           api("/revenue-summary")
         ]);
 
-        setCompanies(companyRows);
+        setAllCompanies(companyRows);
+        setCompanies(companyRows.filter((c) => c.isActive !== false));
         setOverview(overviewData);
         setFinance(financeRows);
         setFinanceSummary(financeTotals);
@@ -1659,7 +1823,8 @@ export default function App() {
         canManagePeople ? api("/print-orders/alerts") : Promise.resolve([])
       ]);
 
-      setCompanies(baseRequests[0]);
+      setAllCompanies(baseRequests[0]);
+      setCompanies(baseRequests[0].filter((c) => c.isActive !== false));
       setOverview(baseRequests[1]);
       setInventory(baseRequests[2]);
       setProjects(baseRequests[3]);
@@ -1724,6 +1889,16 @@ export default function App() {
   useEffect(() => {
     refreshAll(true);
   }, [requestRole, role, selectedCompany, token]);
+
+  useEffect(() => {
+    if (
+      selectedCompany !== "all" &&
+      companies.length > 0 &&
+      !companies.some((c) => String(c.id) === String(selectedCompany))
+    ) {
+      setSelectedCompany(isAdmin ? "all" : String(user?.companyId || "all"));
+    }
+  }, [companies, selectedCompany]);
 
   useEffect(() => {
     if (!token) {
@@ -3999,6 +4174,18 @@ export default function App() {
             API_URL={API_URL}
             handleAction={handleAction}
             SectionCard={SectionCard}
+          />
+        ) : null}
+
+        {activeSection === "companies" && isAdmin ? (
+          <CompaniesSection
+            companies={allCompanies}
+            onCreate={(data) => handleAction("POST", "/companies", data)}
+            onUpdate={(id, data) => handleAction("PUT", `/companies/${id}`, data)}
+            onArchive={(id) => handleAction("POST", `/companies/${id}/archive`)}
+            onRestore={(id) => handleAction("POST", `/companies/${id}/restore`)}
+            onDelete={(id) => handleAction("DELETE", `/companies/${id}`)}
+            onCheckUsage={(id) => api(`/companies/${id}/usage`)}
           />
         ) : null}
 
