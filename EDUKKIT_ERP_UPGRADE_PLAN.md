@@ -35,6 +35,14 @@ These matter more than any new module. Several are exploitable **today**.
 the backend, never trusting the client") cannot be satisfied on top of S1. Fixing S1–S2 is therefore
 **Phase 0** and comes before every feature.
 
+### Phase 0 status (update)
+Implemented on branch `erp-upgrade`, see `EDUKKIT_CHANGELOG.md`:
+**S1, S2, S4, S5, S6, S9, S10 fixed in code**, plus three issues found while fixing them (manager → admin
+escalation via `PUT /team`, removed staff still able to log in, company scope not failing closed).
+**Still open:** S3 (needs the owner: make repo private, rotate passwords/keys), S7 and S8 (Phase A),
+S11 (backend security tests now exist; no frontend tests yet).
+Verification so far: automated tests + local run only; not yet exercised against real Supabase or in a browser.
+
 ---------------------------------------------------------------------------------------------------
 
 ## 1. Existing architecture
