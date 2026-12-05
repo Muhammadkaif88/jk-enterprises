@@ -1,28 +1,22 @@
-import { readDb } from "../data/store.js";
-
 function getAccessibleCompanyIds(user) {
   return [...new Set([user?.companyId, user?.secondaryCompanyId].map((value) => Number(value)).filter(Boolean))];
 }
 
 export function getRequestedCompanyId(req) {
   const raw = req.query.companyId || req.header("x-company-id") || "all";
-  const currentUserEmail = String(req.header("x-user-email") || "").trim().toLowerCase();
-  if (!currentUserEmail) {
+  const user = req.user; // set by the authentication middleware from a verified token
+
+  if (!user) {
+    return -1; // no verified user: match nothing
+  }
+
+  if (user.role === "admin") {
     return raw === "all" ? "all" : Number(raw);
   }
 
-  const db = readDb();
-  const currentUser = (db.users || []).find(
-    (entry) => String(entry.email || "").trim().toLowerCase() === currentUserEmail && entry.approvalStatus === "approved"
-  );
-
-  if (!currentUser || currentUser.role === "admin") {
-    return raw === "all" ? "all" : Number(raw);
-  }
-
-  const accessibleCompanyIds = getAccessibleCompanyIds(currentUser);
+  const accessibleCompanyIds = getAccessibleCompanyIds(user);
   if (!accessibleCompanyIds.length) {
-    return raw === "all" ? "all" : Number(raw);
+    return -1; // a non-admin with no company assigned sees nothing
   }
 
   if (raw === "all") {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { authFetch } from "./authFetch.js";
 import MasterDataWorkspace from "./MasterDataWorkspace";
 import CompanyProfileWorkspace from "./CompanyProfileWorkspace";
 
@@ -33,9 +34,24 @@ export default function SettingsWorkspace({
   }
 
   // Handle Backup Export Download
-  const handleExportBackup = () => {
-    const downloadUrl = `${API_URL}/admin/export`;
-    window.open(downloadUrl, "_blank");
+  const handleExportBackup = async () => {
+    try {
+      const response = await authFetch(`${API_URL}/admin/export`);
+      if (!response.ok) {
+        throw new Error("Backup export failed. Please log in again and retry.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `erms_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      window.alert(error.message || "Backup export failed.");
+    }
   };
 
   // Handle Backup Import Restore
@@ -57,7 +73,7 @@ export default function SettingsWorkspace({
       const text = await restoreFile.text();
       const jsonData = JSON.parse(text);
 
-      const response = await fetch(`${API_URL}/admin/import`, {
+      const response = await authFetch(`${API_URL}/admin/import`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(jsonData)

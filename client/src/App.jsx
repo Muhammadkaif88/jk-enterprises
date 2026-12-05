@@ -1720,10 +1720,7 @@ export default function App() {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
-        "x-role": requestRole,
-        "x-company-id": selectedCompany,
-        "x-user-name": user?.fullName || "",
-        "x-user-email": user?.email || ""
+        "x-company-id": selectedCompany
       },
       ...options
     });
@@ -2418,9 +2415,7 @@ export default function App() {
       const response = await fetch(`${API_URL}/admin/export`, {
         headers: {
           Authorization: `Bearer ${token}`,
-          "x-role": requestRole,
-          "x-company-id": selectedCompany,
-          "x-user-email": user?.email || ""
+          "x-company-id": selectedCompany
         }
       });
       if (!response.ok) throw new Error("Export failed");

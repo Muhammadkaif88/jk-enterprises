@@ -1,6 +1,7 @@
 import { readDb } from "../data/store.js";
+import { verifySession } from "../security/session.js";
 
-const roleLevels = {
+export const roleLevels = {
   investor: 0.5,
   internship: 1,
   trainer: 1,
@@ -11,48 +12,109 @@ const roleLevels = {
   admin: 3
 };
 
-export function getRole(req) {
-  // If we have a token (mock for now), we can extract the user/role.
-  // For the client, we'll send x-role in headers as before, but now verified against a mock 'token'.
-  const token = req.header("Authorization");
-  const role = req.header("x-role") || req.query.role || "technician";
+// The role the SERVER applies to a user. It comes from the user's own database record,
+// never from anything the browser sends. (Mirrors the mapping the UI uses for display.)
+export function effectiveRole(user) {
+  if (!user) {
+    return null;
+  }
+  const role = String(user.role || "").trim();
+  if (role === "admin") {
+    return "admin";
+  }
+  if (user.staffCategory === "Account Staff") {
+    return "manager";
+  }
   return roleLevels[role] ? role : "technician";
+}
+
+// A login is revoked when the account is flagged disabled, or when the linked staff profile
+// has been moved to the recycle bin (the user record itself is only purged after retention).
+export function isAccountDisabled(db, user) {
+  if (user.disabled === true) {
+    return true;
+  }
+  const email = String(user.email || "").trim().toLowerCase();
+  return (db.staff || []).some(
+    (member) => member.isDeleted === true && String(member.email || "").trim().toLowerCase() === email
+  );
+}
+
+function bearerToken(req) {
+  const match = /^Bearer\s+(.+)$/i.exec(req.header("Authorization") || "");
+  return match ? match[1].trim() : "";
+}
+
+// Returns the authenticated user, or null. Throws only if the server itself is misconfigured.
+export function authenticate(req) {
+  if (req.authVerified) {
+    return req.user || null;
+  }
+
+  const payload = verifySession(bearerToken(req));
+  if (!payload) {
+    return null;
+  }
+
+  const db = readDb();
+  const user = (db.users || []).find((entry) => entry.id === payload.uid);
+  if (!user || user.approvalStatus !== "approved" || isAccountDisabled(db, user)) {
+    return null;
+  }
+  if (user.sessionsValidAfter && payload.iat * 1000 < Date.parse(user.sessionsValidAfter)) {
+    return null;
+  }
+
+  req.user = user;
+  req.authVerified = true;
+  return user;
+}
+
+const UNAUTHENTICATED = {
+  message: "Your session is no longer valid. Please log in again."
+};
+
+// Gate for the whole API: nothing except login/register/health is reachable without a valid token.
+export function requireAuthenticated(req, res, next) {
+  try {
+    if (!authenticate(req)) {
+      return res.status(401).json(UNAUTHENTICATED);
+    }
+    next();
+  } catch (error) {
+    console.error("Authentication is not configured:", error.message);
+    res.status(500).json({ message: "Server authentication is not configured." });
+  }
 }
 
 export function authorize(minRole) {
   return (req, res, next) => {
-    const userRole = getRole(req);
-    const currentUserEmail = String(req.header("x-user-email") || "").trim().toLowerCase();
-
-    if (!currentUserEmail) {
-      return res.status(401).json({
-        message: "Your session is no longer valid. Please log in again."
-      });
+    let user;
+    try {
+      user = authenticate(req);
+    } catch (error) {
+      console.error("Authentication is not configured:", error.message);
+      return res.status(500).json({ message: "Server authentication is not configured." });
     }
 
-    const db = readDb();
-    const currentUser = db.users.find(
-      (entry) => String(entry.email || "").trim().toLowerCase() === currentUserEmail
-    );
-
-    if (!currentUser || currentUser.approvalStatus !== "approved") {
-      return res.status(401).json({
-        message: "Your account has been removed or access was changed. Please log in again."
-      });
+    if (!user) {
+      return res.status(401).json(UNAUTHENTICATED);
     }
 
+    const userRole = effectiveRole(user);
     if (roleLevels[userRole] < roleLevels[minRole]) {
-      // Special case: Accountant staffCategory gets manager-level access for salary/finance routes
-      const isAccountant = currentUser.staffCategory === "Accountant";
-      if (!(isAccountant && roleLevels["manager"] >= roleLevels[minRole])) {
+      // Accountant staff category gets manager-level access (salary / accounting routes).
+      const isAccountant = user.staffCategory === "Accountant";
+      if (!(isAccountant && roleLevels.manager >= roleLevels[minRole])) {
         return res.status(403).json({
           message: `Role '${userRole}' cannot access this action. Required role: ${minRole}.`
         });
       }
     }
+
     req.userRole = userRole;
     req.role = userRole;
-    req.user = currentUser;
+    req.user = user;
     next();
   };
 }

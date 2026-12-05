@@ -21,6 +21,7 @@ import { revenueSummaryRouter } from "./routes/revenueSummary.js";
 import { printOrdersRouter } from "./routes/printOrders.js";
 import masterDataRoutes from "./routes/masterData.js";
 import { readDb, writeDb, initDb, pendingWrites } from "./data/store.js";
+import { requireAuthenticated } from "./middleware/rbac.js";
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -30,29 +31,58 @@ app.use(cors());
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
 
-// Middleware to await pending database writes before sending response in serverless environments
+// Basic hardening headers
+app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  next();
+});
+
+// Wait for pending database writes before answering (needed on serverless hosting), and report
+// a failed save to the caller instead of pretending it worked.
+async function flushWrites() {
+  if (pendingWrites.length === 0) {
+    return null;
+  }
+  const results = await Promise.allSettled([...pendingWrites]);
+  const failed = results.find((result) => result.status === "rejected");
+  return failed ? failed.reason : null;
+}
+
 app.use((req, res, next) => {
   const originalJson = res.json;
   const originalSend = res.send;
+  let flushed = false;
+
+  async function settleWrites() {
+    if (flushed) {
+      return false;
+    }
+    flushed = true;
+    const failure = await flushWrites();
+    if (failure) {
+      console.error("Save failed, reporting error to client:", failure);
+      res.status(500);
+      return true;
+    }
+    return false;
+  }
 
   res.json = async function (body) {
-    if (pendingWrites.length > 0) {
-      try {
-        await Promise.all(pendingWrites);
-      } catch (err) {
-        console.error("Error waiting for pending writes in res.json:", err);
-      }
-    }
-    return originalJson.call(this, body);
+    const failed = await settleWrites();
+    return originalJson.call(
+      this,
+      failed ? { message: "Your changes could not be saved. Please try again." } : body
+    );
   };
 
   res.send = async function (body) {
-    if (pendingWrites.length > 0) {
-      try {
-        await Promise.all(pendingWrites);
-      } catch (err) {
-        console.error("Error waiting for pending writes in res.send:", err);
-      }
+    const failed = await settleWrites();
+    if (failed) {
+      this.type("application/json");
+      return originalSend.call(this, JSON.stringify({ message: "Your changes could not be saved. Please try again." }));
     }
     return originalSend.call(this, body);
   };
@@ -71,9 +101,27 @@ app.use(async (req, res, next) => {
     await initDb(forceRefresh);
     next();
   } catch (err) {
+    if (err?.code === "DB_UNAVAILABLE") {
+      // Reads may continue on the last snapshot that really came from the database;
+      // anything that writes is refused so stale data is never saved over newer data.
+      if (req.method === "GET" && err.stale) {
+        res.setHeader("X-Data-Stale", "1");
+        return next();
+      }
+      return res.status(503).json({ message: "The database is temporarily unavailable. Please try again in a moment." });
+    }
     console.error("Failed to initialize database:", err);
     next(err);
   }
+});
+
+// Everything under /api needs a valid signed session token, except sign-in and sign-up.
+const PUBLIC_API_PATHS = new Set(["/api/auth/login", "/api/auth/register"]);
+app.use("/api", (req, res, next) => {
+  if (PUBLIC_API_PATHS.has(req.originalUrl.split("?")[0])) {
+    return next();
+  }
+  return requireAuthenticated(req, res, next);
 });
 
 app.use("/api/overview", overviewRouter);
@@ -96,7 +144,13 @@ app.use("/api/print-orders", printOrdersRouter);
 app.use("/api/master-data", masterDataRoutes);
 
 // Auto-cleanup function - runs every 24 hours
-function runAutoCleanup() {
+async function runAutoCleanup() {
+  try {
+    await initDb(true);
+  } catch (err) {
+    console.error("[Auto Cleanup] skipped, database not available:", err.message);
+    return;
+  }
   const COLLECTIONS = ["inventory", "finance", "billing", "projects", "tasks", "investments", "notes", "attendanceLogs", "doubtClearance", "complaints"];
   const TEN_DAYS_MS = 10 * 24 * 60 * 60 * 1000;
 
@@ -135,7 +189,23 @@ function runAutoCleanup() {
 }
 
 // Schedule cleanup every 24 hours
-setInterval(runAutoCleanup, 24 * 60 * 60 * 1000);
+setInterval(() => runAutoCleanup().catch((err) => console.error("[Auto Cleanup] failed:", err)), 24 * 60 * 60 * 1000).unref();
+
+app.use("/api", (_req, res) => {
+  res.status(404).json({ message: "Not found." });
+});
+
+// eslint-disable-next-line no-unused-vars
+app.use((err, _req, res, _next) => {
+  if (err?.type === "entity.too.large") {
+    return res.status(413).json({ message: "The uploaded data is too large." });
+  }
+  if (err?.type === "entity.parse.failed") {
+    return res.status(400).json({ message: "Invalid request body." });
+  }
+  console.error("Unhandled error:", err);
+  res.status(500).json({ message: "Something went wrong on the server." });
+});
 
 if (!process.env.VERCEL) {
   // Only listen on TCP port if running locally (not in serverless environment)

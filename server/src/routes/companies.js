@@ -4,8 +4,8 @@ import { readDb, writeDb } from "../data/store.js";
 
 export const companiesRouter = Router();
 
-// authorize() trusts the client-sent x-role header, so for destructive company actions
-// we ALSO verify the role stored on the user's own DB record.
+// authorize() already uses the role stored on the verified user. This extra check is kept for
+// destructive company actions as defence in depth.
 function requireStoredAdmin(req, res, next) {
   if (req.user?.role !== "admin") {
     return res.status(403).json({ message: "Only an admin can manage companies." });

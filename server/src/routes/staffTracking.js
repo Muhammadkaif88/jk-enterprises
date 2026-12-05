@@ -11,8 +11,8 @@ function withStaffName(db, staffId) {
 }
 
 function resolveRequestStaff(db, req) {
-  const email = String(req.header("x-user-email") || "").trim().toLowerCase();
-  const fullName = String(req.header("x-user-name") || "").trim();
+  const email = String(req.user?.email || "").trim().toLowerCase();
+  const fullName = String(req.user?.fullName || "").trim();
 
   return db.staff.find((entry) => {
     if (email && String(entry.email || "").trim().toLowerCase() === email) {

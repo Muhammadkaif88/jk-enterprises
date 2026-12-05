@@ -1,15 +1,21 @@
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { EventEmitter } from "node:events";
 import { createClient } from "@supabase/supabase-js";
+import { hashPassword } from "../security/passwords.js";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 
 export const dbEventEmitter = new EventEmitter();
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(moduleDir, "../../..");
-const dataDir = process.env.VERCEL ? "/tmp" : path.join(projectRoot, ".erms-data");
+const dataDir = process.env.ERMS_DATA_DIR
+  ? path.resolve(process.env.ERMS_DATA_DIR)
+  : process.env.VERCEL
+    ? "/tmp"
+    : path.join(projectRoot, ".erms-data");
 const dbPath = path.join(dataDir, "db.json");
 const backupDbPath = path.join(dataDir, "db.backup.json");
 const legacyDbPaths = [
@@ -17,10 +23,22 @@ const legacyDbPaths = [
   path.join(projectRoot, "src/data/db.json")
 ];
 
+// The seed admin account is only created when the database is empty. Its password is taken from
+// ADMIN_INITIAL_PASSWORD, or generated randomly and printed once in the server log.
+const initialAdminPasswordFromEnv = Boolean(process.env.ADMIN_INITIAL_PASSWORD);
+const initialAdminPassword = process.env.ADMIN_INITIAL_PASSWORD || crypto.randomBytes(9).toString("base64url");
+function announceSeedAdmin() {
+  if (!initialAdminPasswordFromEnv) {
+    console.warn(
+      `[seed] Created initial admin owner@jkcompy.local with temporary password: ${initialAdminPassword} (change it after first login)`
+    );
+  }
+}
+
 // Initialize Supabase Client
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const supabase = (supabaseUrl && supabaseServiceRoleKey)
+let supabase = (supabaseUrl && supabaseServiceRoleKey)
   ? createClient(supabaseUrl, supabaseServiceRoleKey, {
       auth: { persistSession: false }
     })
@@ -123,7 +141,7 @@ const seedData = {
     {
       id: 1,
       email: "owner@jkcompy.local",
-      password: "admin",
+      password: hashPassword(initialAdminPassword),
       role: "admin",
       fullName: "Muhammed Kaif",
       companyId: 1,
@@ -524,6 +542,9 @@ function ensureDb() {
 
     persistDbSnapshot(dbPath, seedData);
     fs.copyFileSync(dbPath, backupDbPath);
+    if (!supabase) {
+      announceSeedAdmin();
+    }
   }
 }
 
@@ -621,9 +642,32 @@ async function saveDbToSupabase(data) {
   }
 }
 
+// True only when the in-memory state was really loaded from (or seeded into) Supabase.
+// Cloud writes are refused otherwise, so a failed read can never be "fixed" by overwriting
+// the real data with seed/local data.
+let loadedFromSupabase = false;
+
+function databaseUnavailable(cause) {
+  const error = new Error("Database temporarily unavailable");
+  error.code = "DB_UNAVAILABLE";
+  error.cause = cause;
+  // A previously loaded real snapshot may still be used for read-only requests.
+  error.stale = cachedDb && loadedFromSupabase ? cachedDb : null;
+  return error;
+}
+
+// Test hook: lets automated tests supply a fake Supabase client. Not used in production.
+export function __setSupabaseClientForTests(client) {
+  supabase = client;
+  cachedDb = null;
+  dbLastRead = 0;
+  loadedFromSupabase = false;
+  activeInitPromise = null;
+}
+
 export async function initDb(force = false) {
   const now = Date.now();
-  
+
   // If a fetch is already in progress and we are not forcing a refresh, await and return it
   if (activeInitPromise && !force) {
     return activeInitPromise;
@@ -654,6 +698,7 @@ export async function initDb(force = false) {
 
       if (error) {
         if (error.code === "PGRST116") {
+          // The row genuinely does not exist yet (first run): seed it.
           console.log("No existing database row found in Supabase. Seeding from local file...");
           ensureDb();
           const raw = fs.readFileSync(dbPath, "utf-8");
@@ -665,7 +710,9 @@ export async function initDb(force = false) {
             .upsert({ id: 1, data: localData });
 
           if (insertError) throw insertError;
+          announceSeedAdmin();
           cachedDb = localData;
+          loadedFromSupabase = true;
           dbLastRead = Date.now();
         } else {
           throw error;
@@ -673,10 +720,17 @@ export async function initDb(force = false) {
       } else {
         console.log("Successfully loaded database state from Supabase!");
         cachedDb = normalizeDb(data.data);
+        loadedFromSupabase = true;
         dbLastRead = Date.now();
       }
     } catch (err) {
-      console.error("Failed to load database from Supabase, falling back to local file:", err);
+      if (supabase) {
+        // Do NOT fall back to the local/seed file here (that is what used to risk overwriting
+        // the real data). Fail the request instead; read-only requests may use a stale snapshot.
+        console.error("Failed to load database from Supabase:", err);
+        dbLastRead = 0;
+        throw databaseUnavailable(err);
+      }
       ensureDb();
       const raw = fs.readFileSync(dbPath, "utf-8");
       cachedDb = normalizeDb(JSON.parse(raw));
@@ -692,6 +746,10 @@ export async function initDb(force = false) {
 
 export function readDb() {
   if (!cachedDb) {
+    if (supabase) {
+      // Never invent state from a local file when the real database is Supabase.
+      throw databaseUnavailable(new Error("Database state has not been loaded yet."));
+    }
     ensureDb();
     const raw = fs.readFileSync(dbPath, "utf-8");
     cachedDb = normalizeDb(JSON.parse(raw));
@@ -704,6 +762,10 @@ export let pendingWrites = [];
 
 export function writeDb(data) {
   try {
+    if (supabase && !loadedFromSupabase) {
+      throw databaseUnavailable(new Error("Refusing to write: state was not loaded from Supabase."));
+    }
+
     const normalizedData = normalizeDb(data);
     cachedDb = normalizedData;
     dbLastRead = Date.now();
@@ -739,13 +801,24 @@ export function writeDb(data) {
       }
     })();
 
-    pendingWrites.push(writePromise);
-    writePromise.finally(() => {
+    const settle = () => {
       const idx = pendingWrites.indexOf(writePromise);
       if (idx !== -1) {
         pendingWrites.splice(idx, 1);
       }
+    };
+    // Handle both outcomes here so a failed save can never become an unhandled rejection.
+    // (Callers that care - the response wrapper in index.js - await writePromise themselves.)
+    writePromise.then(settle, (error) => {
+      settle();
+      console.error("Database save failed:", error);
+      if (supabase) {
+        // The in-memory copy contains changes that were NOT saved: drop it and reload next time.
+        cachedDb = null;
+        dbLastRead = 0;
+      }
     });
+    pendingWrites.push(writePromise);
 
     return normalizedData;
   } catch (err) {

@@ -1,13 +1,27 @@
 import { Router } from "express";
 import { nextId, readDb, writeDb } from "../data/store.js";
-import crypto from "node:crypto";
-import { authorize } from "../middleware/rbac.js";
+import { authorize, isAccountDisabled } from "../middleware/rbac.js";
+import { hashPassword, verifyPassword, needsRehash, MIN_PASSWORD_LENGTH } from "../security/passwords.js";
+import { signSession } from "../security/session.js";
+import { clientIp, createLimiter } from "../security/rateLimit.js";
 
 export const authRouter = Router();
 
-// Simple hash function for demonstration (use bcrypt in production)
-function hashPassword(password) {
-  return crypto.createHash("sha256").update(password).digest("hex");
+// Never send password data (hashed or not) or internal session fields to the browser.
+export function sanitizeUser(user) {
+  const { password: _password, sessionsValidAfter: _sessionsValidAfter, ...safe } = user;
+  return safe;
+}
+
+const loginLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 8 });
+const ipLimiter = createLimiter({ windowMs: 15 * 60 * 1000, max: 40 });
+const registerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, max: Number(process.env.REGISTER_RATE_LIMIT) || 10 });
+
+// Used so a login for an unknown email takes about as long as one for a known email.
+const DUMMY_HASH = hashPassword("not-a-real-password");
+
+function normalizeEmail(value) {
+  return String(value || "").trim().toLowerCase();
 }
 
 function resolveApprovalProfile(profile) {
@@ -35,20 +49,38 @@ function resolveApprovalProfile(profile) {
 }
 
 authRouter.post("/register", (req, res) => {
+  const ip = clientIp(req);
+  if (registerLimiter.isBlocked(`r:${ip}`)) {
+    return res.status(429).json({ message: "Too many sign-up attempts. Please try again later." });
+  }
+  registerLimiter.recordFailure(`r:${ip}`);
+
   const db = readDb();
   if (!db.users) db.users = [];
-  const { email, password, fullName, phone } = req.body;
+  const email = normalizeEmail(req.body?.email);
+  const password = String(req.body?.password ?? "");
+  const fullName = String(req.body?.fullName || "").trim();
+  const phone = String(req.body?.phone || "").trim();
 
-  if (db.users.find((u) => u.email === email)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ message: "Enter a valid email address." });
+  }
+  if (!fullName) {
+    return res.status(400).json({ message: "Full name is required." });
+  }
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
+  }
+  if (db.users.some((u) => normalizeEmail(u.email) === email)) {
     return res.status(400).json({ message: "User already exists." });
   }
 
   const user = {
     id: nextId(db.users),
     email,
-    password, // Store as is or hash if needed. The user's request is simple.
+    password: hashPassword(password),
     fullName,
-    phone: phone || "",
+    phone,
     role: "",
     staffCategory: "",
     companyId: null,
@@ -64,18 +96,26 @@ authRouter.post("/register", (req, res) => {
   db.users.push(user);
   writeDb(db);
 
-  const { password: _, ...userWithoutPassword } = user;
-  res.status(201).json(userWithoutPassword);
+  res.status(201).json(sanitizeUser(user));
 });
 
 authRouter.post("/login", (req, res) => {
   const db = readDb();
   if (!db.users) db.users = [];
-  const { email, password } = req.body;
+  const email = normalizeEmail(req.body?.email);
+  const password = String(req.body?.password ?? "");
+  const ip = clientIp(req);
 
-  const user = db.users.find((u) => u.email === email && u.password === password);
+  if (loginLimiter.isBlocked(`e:${email}`) || ipLimiter.isBlocked(`i:${ip}`)) {
+    return res.status(429).json({ message: "Too many failed attempts. Please wait a few minutes and try again." });
+  }
 
-  if (!user) {
+  const user = db.users.find((u) => normalizeEmail(u.email) === email);
+  const passwordOk = user ? verifyPassword(password, user.password) : verifyPassword(password, DUMMY_HASH) && false;
+
+  if (!user || !passwordOk) {
+    loginLimiter.recordFailure(`e:${email}`);
+    ipLimiter.recordFailure(`i:${ip}`);
     return res.status(401).json({ message: "Invalid credentials." });
   }
 
@@ -83,19 +123,27 @@ authRouter.post("/login", (req, res) => {
     return res.status(403).json({ message: "Your account is waiting for admin approval. You cannot log in yet." });
   }
 
-  const { password: _, ...userWithoutPassword } = user;
-  
-  // For a real app, generate a JWT here. 
-  // For this local tool, we'll return the user object which acts as the 'token'.
+  if (isAccountDisabled(db, user)) {
+    return res.status(403).json({ message: "Your account has been removed or disabled. Please contact an admin." });
+  }
+
+  loginLimiter.clear(`e:${email}`);
+
+  // Upgrade legacy plain-text passwords to a salted hash on first successful login.
+  if (needsRehash(user.password)) {
+    user.password = hashPassword(password);
+    writeDb(db);
+  }
+
   res.json({
-    token: `fake-jwt-for-${user.id}`,
-    user: userWithoutPassword
+    token: signSession(user),
+    user: sanitizeUser(user)
   });
 });
 
 authRouter.get("/pending", authorize("admin"), (req, res) => {
   const db = readDb();
-  res.json(db.users.filter((user) => user.approvalStatus === "pending"));
+  res.json(db.users.filter((user) => user.approvalStatus === "pending").map(sanitizeUser));
 });
 
 authRouter.post("/pending/:id/approve", authorize("admin"), (req, res) => {
@@ -117,7 +165,7 @@ authRouter.post("/pending/:id/approve", authorize("admin"), (req, res) => {
 
   user.approvalStatus = "approved";
   user.approvedAt = new Date().toISOString();
-  user.approvedBy = req.headers["x-user-name"] || "Admin";
+  user.approvedBy = req.user?.fullName || "Admin";
   user.rejectedAt = null;
   user.rejectedBy = null;
   user.companyId = company.id;
@@ -155,8 +203,7 @@ authRouter.post("/pending/:id/approve", authorize("admin"), (req, res) => {
   }
 
   writeDb(db);
-  const { password: _, ...userWithoutPassword } = user;
-  res.json(userWithoutPassword);
+  res.json(sanitizeUser(user));
 });
 
 authRouter.post("/pending/:id/reject", authorize("admin"), (req, res) => {
@@ -168,13 +215,12 @@ authRouter.post("/pending/:id/reject", authorize("admin"), (req, res) => {
 
   user.approvalStatus = "rejected";
   user.rejectedAt = new Date().toISOString();
-  user.rejectedBy = req.headers["x-user-name"] || "Admin";
+  user.rejectedBy = req.user?.fullName || "Admin";
   user.approvedAt = null;
   user.approvedBy = null;
 
   writeDb(db);
-  const { password: _, ...userWithoutPassword } = user;
-  res.json(userWithoutPassword);
+  res.json(sanitizeUser(user));
 });
 
 // Set user role to admin (admin only)
@@ -188,10 +234,9 @@ authRouter.post("/users/:id/set-admin", authorize("admin"), (req, res) => {
   user.role = "admin";
   writeDb(db);
   
-  const { password: _, ...userWithoutPassword } = user;
   res.json({
     message: "User promoted to admin role",
-    user: userWithoutPassword
+    user: sanitizeUser(user)
   });
 });
 
@@ -206,9 +251,8 @@ authRouter.post("/users/:id/remove-admin", authorize("admin"), (req, res) => {
   user.role = user.staffCategory === "Manager" ? "manager" : "technician";
   writeDb(db);
   
-  const { password: _, ...userWithoutPassword } = user;
   res.json({
     message: "Admin role removed from user",
-    user: userWithoutPassword
+    user: sanitizeUser(user)
   });
 });

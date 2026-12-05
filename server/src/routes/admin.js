@@ -18,8 +18,23 @@ adminRouter.get("/export", authorize("admin"), (req, res) => {
 adminRouter.post("/import", authorize("admin"), (req, res) => {
   try {
     const data = req.body;
-    if (!data || typeof data !== "object" || !Array.isArray(data.companies)) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
       return res.status(400).json({ message: "Invalid backup file format." });
+    }
+    for (const key of ["companies", "users", "staff"]) {
+      if (!Array.isArray(data[key])) {
+        return res.status(400).json({ message: `Invalid backup file: "${key}" list is missing.` });
+      }
+    }
+    if (data.companies.length === 0) {
+      return res.status(400).json({ message: "Invalid backup file: it contains no companies." });
+    }
+    // A restore must never lock everybody out: require at least one approved admin who can log in.
+    const hasUsableAdmin = data.users.some(
+      (user) => user?.role === "admin" && user.approvalStatus === "approved" && user.password && !user.disabled
+    );
+    if (!hasUsableAdmin) {
+      return res.status(400).json({ message: "Invalid backup file: it has no approved admin account." });
     }
     writeDb(data);
     res.json({ message: "Data imported successfully." });
