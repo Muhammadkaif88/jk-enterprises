@@ -6,7 +6,7 @@
 | Audit ref | Problem | Fix |
 |---|---|---|
 | S1 | API trusted `x-user-email` / `x-role` headers; the login token was never checked | Signed, expiring session tokens verified on every request. Identity and role come only from the user's own database record. All `/api` routes except login/register require a valid token. |
-| S2 | Plain-text passwords | scrypt salted hashes. Old accounts keep working and are upgraded at their next login. Passwords/hashes are never sent to the browser. |
+| S2 | Plain-text passwords | scrypt salted hashes. Existing plain-text passwords are converted to hashes on the first request after deploy (nobody is locked out; empty passwords are skipped). Passwords/hashes are never sent to the browser. |
 | S4 | `/api/master-data` had no authorization | GET: any signed-in user. PUT: admin only, list values only. |
 | S5 | `/api/admin/import` replaced everything unchecked | Admin only; backup is validated and must contain an approved admin. |
 | S6 | A failed Supabase read fell back to local/seed data which could then be saved over the real data | No fallback when Supabase is configured. Reads may use the last real snapshot (header `X-Data-Stale: 1`); writes get HTTP 503. Saves only happen from state that was really loaded from Supabase. |
@@ -20,10 +20,12 @@
 
 ### Added
 * Login / sign-up rate limiting (per server instance), email + password validation (min. 8 characters).
-* `npm test` in `server/` – 97 automated tests (authentication, forged headers/tokens, roles,
+* `npm test` in `server/` – 101 automated tests (authentication, forged headers/tokens, roles,
   privilege escalation, removed accounts, import safety, every read endpoint, Supabase failure
   simulation). The security tests were mutation-checked: deliberately breaking the signature check,
   the team guard, the master-data lock and the Supabase fallback each made tests fail.
+
+* `scripts/live-check.mjs` – read-only check of a deployed site (see EDUKKIT_DEPLOYMENT_GUIDE.md).
 
 ### Environment variables
 | Variable | Required | Purpose |
@@ -34,7 +36,7 @@
 
 ### What happens when this is deployed
 * **Everyone is logged out once** (old tokens are not valid) and must log in again.
-* Existing passwords still work; they are converted to hashes as people log in.
+* Existing passwords still work; they are converted to hashes on the first request. **This cannot be undone by rolling back the code** – see EDUKKIT_DEPLOYMENT_GUIDE.md (take an Export first).
 * If you rotate the Supabase service-role key and have no `SESSION_SECRET`, everyone is logged out again.
 
 ### Known limitations (not done in Phase 0)
