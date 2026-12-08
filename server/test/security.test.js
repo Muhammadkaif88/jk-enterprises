@@ -163,7 +163,7 @@ describe("passwords", () => {
     assert.equal(JSON.stringify(res.body).includes("password"), false);
   });
 
-  it("legacy plain-text accounts still log in and are upgraded to a hash", async () => {
+  it("a backup containing plain-text passwords is restored with them hashed, and those users can log in", async () => {
     const exported = await api.get("/admin/export", { token: adminToken });
     const backup = exported.body;
     backup.users.push({
@@ -173,14 +173,12 @@ describe("passwords", () => {
     });
     assert.equal((await api.post("/admin/import", backup, { token: adminToken })).status, 200);
 
-    const login = await loginAs("legacy@example.com", "legacy-plain-pass");
-    assert.equal(login.status, 200);
-
-    const after = await api.get("/admin/export", { token: adminToken });
-    const legacy = after.body.users.find((u) => u.email === "legacy@example.com");
-    assert.ok(legacy.password.startsWith("scrypt$"));
-    assert.notEqual(legacy.password, "legacy-plain-pass");
+    const stored = await api.get("/admin/export", { token: adminToken });
+    const legacy = stored.body.users.find((u) => u.email === "legacy@example.com");
+    assert.ok(legacy.password.startsWith("scrypt$"), "restored password was not hashed");
+    assert.equal(JSON.stringify(stored.body).includes("legacy-plain-pass"), false);
     assert.equal((await loginAs("legacy@example.com", "legacy-plain-pass")).status, 200);
+    assert.equal((await loginAs("legacy@example.com", "not-the-password")).status, 401);
   });
 });
 

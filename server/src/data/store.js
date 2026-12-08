@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { EventEmitter } from "node:events";
 import { createClient } from "@supabase/supabase-js";
-import { hashPassword } from "../security/passwords.js";
+import { hashPassword, isHashed } from "../security/passwords.js";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 
 export const dbEventEmitter = new EventEmitter();
@@ -33,6 +33,18 @@ function announceSeedAdmin() {
       `[seed] Created initial admin owner@jkcompy.local with temporary password: ${initialAdminPassword} (change it after first login)`
     );
   }
+}
+
+// One-time migration: accounts created before password hashing existed stored the password as plain
+// text. On load they are converted to salted hashes, and index.js saves the result right away so no
+// plain-text password stays in the database after the first request. Empty passwords are skipped
+// (hashing "" would make an empty password valid).
+let legacyPasswordsPending = false;
+
+export function consumeLegacyPasswordMigration() {
+  const pending = legacyPasswordsPending;
+  legacyPasswordsPending = false;
+  return pending;
 }
 
 // Initialize Supabase Client
@@ -459,6 +471,12 @@ function normalizeDb(data) {
 
   // Backfill: create staff profiles for approved users who have none
   const users = (data.users || seedData.users).map(normalizeUser);
+  for (const user of users) {
+    if (typeof user.password === "string" && user.password.length > 0 && !isHashed(user.password)) {
+      user.password = hashPassword(user.password);
+      legacyPasswordsPending = true;
+    }
+  }
   let maxStaffId = staffList.reduce((max, s) => Math.max(max, Number(s.id) || 0), 0);
   for (const user of users) {
     if (user.approvalStatus !== "approved") continue;
@@ -767,6 +785,7 @@ export function writeDb(data) {
     }
 
     const normalizedData = normalizeDb(data);
+    legacyPasswordsPending = false; // this write saves the migrated passwords
     cachedDb = normalizedData;
     dbLastRead = Date.now();
     dbEventEmitter.emit("change");

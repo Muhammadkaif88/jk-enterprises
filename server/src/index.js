@@ -20,7 +20,7 @@ import { salaryRouter } from "./routes/salary.js";
 import { revenueSummaryRouter } from "./routes/revenueSummary.js";
 import { printOrdersRouter } from "./routes/printOrders.js";
 import masterDataRoutes from "./routes/masterData.js";
-import { readDb, writeDb, initDb, pendingWrites } from "./data/store.js";
+import { readDb, writeDb, initDb, pendingWrites, consumeLegacyPasswordMigration } from "./data/store.js";
 import { requireAuthenticated } from "./middleware/rbac.js";
 
 const app = express();
@@ -99,6 +99,13 @@ app.use(async (req, res, next) => {
   try {
     const forceRefresh = req.method !== "GET";
     await initDb(forceRefresh);
+    if (consumeLegacyPasswordMigration()) {
+      try {
+        writeDb(readDb()); // persist the hashed passwords immediately
+      } catch (migrationError) {
+        console.error("Could not save migrated passwords:", migrationError);
+      }
+    }
     next();
   } catch (err) {
     if (err?.code === "DB_UNAVAILABLE") {
