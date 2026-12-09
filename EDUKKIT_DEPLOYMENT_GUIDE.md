@@ -10,23 +10,53 @@ Applies to branch `erp-upgrade`. Do these in order. Nothing here touches `main` 
    have to roll back: promote the previous deployment in Vercel **and** restore the backup from step 0.1
    (Settings → Restore). So the backup is mandatory, not optional.
 
-## 1. Environment variables (Vercel → Project → Settings → Environment Variables)
-Add/check each of these for **both Production and Preview** (a variable ticked only for Production does not
-exist in preview deployments):
+## 1. Staging database + environment variables
 
-| Name | Value |
-|---|---|
-| `SUPABASE_URL` | as today |
-| `SUPABASE_SERVICE_ROLE_KEY` | the **new** key (rotate the one that was pasted in chat first) |
-| `SESSION_SECRET` | a new random string, 32+ characters (e.g. generate with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) |
-| `CLOUDFLARE_R2_*` (4 values) | as today (rotate the leaked ones first) |
-| `ADMIN_INITIAL_PASSWORD` | optional; only used if the database is ever empty |
+Goal: the preview site (`erp-upgrade`) uses its OWN empty Supabase project, so testing can never touch the live data.
 
-Without `SESSION_SECRET` **and** without a Supabase key, login answers "Server authentication is not configured."
-After changing variables, redeploy (Deployments → ⋯ → Redeploy).
+### 1A. Create the staging Supabase project (about 10 minutes)
+1. supabase.com → **New project** → name `erms-staging`, same region as your live project, set a database password
+   (save it; the app does not need it).
+2. **SQL Editor** → run this. (The repo contains no definition of the `erms_db` table, so this is inferred from
+   what the code reads and writes: a row `id = 1` with the whole app state in `data`. Compare with your live table by
+   running `select column_name, data_type from information_schema.columns where table_name = 'erms_db';`
+   in the live project's SQL editor – that query only reads – and mirror any difference.)
+```sql
+create table if not exists public.erms_db (
+  id integer primary key,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.erms_db enable row level security;
+```
+3. **Project Settings → API** (or "API Keys"): copy the **Project URL** and the **secret key** (starts with `sb_secret_`,
+   or the legacy `service_role` key). Never use the `anon`/publishable key.
 
-Optional hardening for the database table (Supabase → SQL editor). The app uses the service key, which ignores
-this setting, so it is safe to turn on:
+### 1B. Vercel variables (Project → Settings → Environment Variables)
+The same name can exist twice with different values: when you add a variable, tick only the environments it is for.
+For the Preview ones you may choose "a specific branch" → `erp-upgrade`.
+
+| Name | **Preview** only (staging) | **Production** only (live) |
+|---|---|---|
+| `SUPABASE_URL` | staging Project URL | live URL (as today) |
+| `SUPABASE_SERVICE_ROLE_KEY` | staging secret key | the **new, rotated** live key |
+| `SESSION_SECRET` | a random 32+ character string | a **different** random string |
+| `ADMIN_INITIAL_PASSWORD` | a password you choose (first admin of the empty staging DB) | not needed |
+| `CLOUDFLARE_R2_*` | **leave unset** – uploads then stay inside the data, fine for testing with small files | as today, rotated |
+
+Generate a random secret: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+Never put a live key into a Preview variable. Without `SESSION_SECRET` and without a Supabase key, login answers
+"Server authentication is not configured." Variable changes only apply to NEW deployments: Deployments → ⋯ → Redeploy.
+
+### 1C. First start of staging
+The first request seeds the empty staging table. Log in as `owner@jkcompy.local` with the `ADMIN_INITIAL_PASSWORD`
+you set (if you did not set it, a random one is printed once in Vercel → Deployments → Logs as `[seed] Created initial admin`).
+If the table is missing or the keys are wrong the site answers "The database is temporarily unavailable" – that is the
+safety net working; fix the SQL/keys and redeploy.
+Optional: load real-shaped data into staging – Export from live, then in staging Settings → Restore. Staging then holds
+real business data: keep the preview protected and do not share its link.
+
+Optional hardening on the LIVE table (the app uses the service key, which ignores this setting):
 ```sql
 alter table erms_db enable row level security;
 ```
