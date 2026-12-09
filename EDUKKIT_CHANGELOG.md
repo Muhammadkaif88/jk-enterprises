@@ -18,6 +18,9 @@
 | new | A failed cloud save still answered "success" | The request now fails with HTTP 500 and the unsaved change is discarded. |
 | new | Seed admin password was the public string `admin` | Random password printed once in the server log, or `ADMIN_INITIAL_PASSWORD`. |
 
+### Changed
+* Qisa Cafe removed from the seed data, the reset script and the UI rules (owner decision). The reset script now seeds the same companies as the app (it was missing MalluTechneer). A Qisa Cafe that already exists in a live database is not touched automatically – remove it in Companies.
+
 ### Added
 * Login / sign-up rate limiting (per server instance), email + password validation (min. 8 characters).
 * `npm test` in `server/` – 101 automated tests (authentication, forged headers/tokens, roles,

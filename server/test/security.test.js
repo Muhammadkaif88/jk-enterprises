@@ -301,6 +301,24 @@ describe("company management still works (regression)", () => {
   });
 });
 
+describe("removing a company that exists in an older database (e.g. Qisa Cafe)", () => {
+  it("is possible from the Companies screen once it holds no data, and it stays gone", async () => {
+    const exported = await api.get("/admin/export", { token: adminToken });
+    const backup = exported.body;
+    backup.companies.push({ id: 3, name: "Qisa Cafe", code: "qisa-cafe", address: "x", phone: "", email: "", totalValuation: 0 });
+    assert.equal((await api.post("/admin/import", backup, { token: adminToken })).status, 200);
+
+    const before = await api.get("/companies", { token: adminToken });
+    assert.ok(before.body.some((c) => c.name === "Qisa Cafe"), "an existing company must not be removed automatically");
+
+    assert.equal((await api.del("/companies/3", { token: adminToken })).status, 204);
+    const after = await api.get("/companies", { token: adminToken });
+    assert.equal(after.body.some((c) => c.name === "Qisa Cafe"), false);
+    // the app seeds only Edukkit, 3D.Objex and MalluTechneer
+    assert.equal(after.body.some((c) => c.code === "qisa-cafe"), false);
+  });
+});
+
 describe("company scoping uses the verified user", () => {
   it("a non-admin cannot read another company's data by asking for it", async () => {
     const worker = await makeUser("scoped@example.com", "Freelancer", 1);

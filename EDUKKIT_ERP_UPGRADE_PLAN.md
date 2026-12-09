@@ -8,7 +8,7 @@ the live site / live Supabase. Items marked *keyword-level* below mean "the word
 code", not "the feature is complete and correct" – each must still be verified in the UI.
 
 > Naming note: the spec calls the product "Edukkit ERP". The code base is a multi-company
-> system called "JK Compy ERMS" hosting Edukkit, 3D.Objex, MalluTechneer (and Qisa Cafe).
+> system called "JK Compy ERMS" hosting Edukkit, 3D.Objex and MalluTechneer.
 > This plan keeps the existing multi-company structure.
 
 ---------------------------------------------------------------------------------------------------
@@ -209,5 +209,5 @@ called complete; docs updated; nothing merged to `main` without owner testing on
 ## 8. Open decisions for the owner
 * Approve moving business data from the JSON document to relational Postgres (recommended).
 * Keep the multi-company model as is (Edukkit + 3D.Objex + MalluTechneer …) – assumed yes.
-* Qisa Cafe: keep, archive, or remove (it still has its own seed data and hidden sections).
+* Qisa Cafe: **decided – not needed.** Removed from the seed data and UI rules. An existing Qisa Cafe in the live database is removed by the admin in Companies (archive it, or delete it once it holds no data).
 * Which new modules matter first (spec order is B→F, but Edukkit's own priorities may differ).

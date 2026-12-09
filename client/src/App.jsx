@@ -96,7 +96,6 @@ const sectionAccessByRole = {
 const companyProfiles = {
   Edukkit: "Electronics and robotics education, components and modules sales, and prototype development.",
   "3D.Objex": "3D printing services and 3D printed product sales.",
-  "Qisa Cafe": "Cafe operations, food service, and hospitality sales.",
   MalluTechneer: "Project building and prototyping center — BTech, MTech, and school project development, custom prototypes."
 };
 
@@ -1645,9 +1644,8 @@ export default function App() {
     () => companies.find((entry) => Number(entry.id) === Number(selectedCompany)) || null,
     [companies, selectedCompany]
   );
-  const hiddenSectionsByCompanyCode = {
-    "qisa-cafe": new Set(["inventory", "billing", "projects"])
-  };
+  // Per-company hidden sections, keyed by company code (none at the moment).
+  const hiddenSectionsByCompanyCode = {};
   const hiddenSectionIds = selectedCompanyInfo?.code ? hiddenSectionsByCompanyCode[selectedCompanyInfo.code] || new Set() : new Set();
   const companyScopedSections = new Set(["inventory", "finance", "billing", "projects", "staffTracking", "tasks"]);
   const visibleSections = sections.filter(

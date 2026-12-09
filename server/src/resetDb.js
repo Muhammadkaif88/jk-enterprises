@@ -40,17 +40,17 @@ const seedData = {
       totalValuation: 5000000
     },
     {
-      id: 3,
-      name: "Qisa Cafe",
-      code: "qisa-cafe",
-      address: "Qisa Cafe, Malappuram, Kerala",
+      id: 4,
+      name: "MalluTechneer",
+      code: "mallutechneer",
+      address: "Malappuram, Kerala",
       phone: "+91 80751 00930",
-      email: "hello@qisacafe.local",
+      email: "hello@mallutechneer.local",
       bankName: "Kotak811 Bank",
       accountNumber: "7049752112",
       ifsc: "KKBK0009308",
       upiId: "8075100930@kotak811",
-      totalValuation: 2000000
+      totalValuation: 1000000
     }
   ],
   staff: [
