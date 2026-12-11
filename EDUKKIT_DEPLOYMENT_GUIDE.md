@@ -17,18 +17,16 @@ Goal: the preview site (`erp-upgrade`) uses its OWN empty Supabase project, so t
 ### 1A. Create the staging Supabase project (about 10 minutes)
 1. supabase.com → **New project** → name `erms-staging`, same region as your live project, set a database password
    (save it; the app does not need it).
-2. **SQL Editor** → run this. (The repo contains no definition of the `erms_db` table, so this is inferred from
-   what the code reads and writes: a row `id = 1` with the whole app state in `data`. Compare with your live table by
-   running `select column_name, data_type from information_schema.columns where table_name = 'erms_db';`
-   in the live project's SQL editor – that query only reads – and mirror any difference.)
+2. **SQL Editor** → run this (matches the verified live `erms_db` columns: `id integer`, `data jsonb`):
 ```sql
 create table if not exists public.erms_db (
   id integer primary key,
-  data jsonb not null,
-  updated_at timestamptz not null default now()
+  data jsonb not null
 );
 alter table public.erms_db enable row level security;
+grant all on table public.erms_db to service_role;
 ```
+*(The `grant all ... to service_role` line prevents Postgres `42501` permission errors when "Grant API access to new tables automatically" is left unchecked; public/`anon` access remains blocked by RLS.)*
 3. **Project Settings → API** (or "API Keys"): copy the **Project URL** and the **secret key** (starts with `sb_secret_`,
    or the legacy `service_role` key). Never use the `anon`/publishable key.
 
