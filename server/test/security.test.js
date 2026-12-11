@@ -331,3 +331,17 @@ describe("company scoping uses the verified user", () => {
     }
   });
 });
+
+describe("seed data hygiene", () => {
+  it("seeded companies do not include hardcoded bank, UPI, or phone details", async () => {
+    const res = await api.get("/companies", { token: adminToken });
+    assert.equal(res.status, 200);
+    for (const company of res.body) {
+      assert.equal(company.bankName || "", "", `${company.name} should not seed bankName`);
+      assert.equal(company.accountNumber || "", "", `${company.name} should not seed accountNumber`);
+      assert.equal(company.ifsc || "", "", `${company.name} should not seed ifsc`);
+      assert.equal(company.upiId || "", "", `${company.name} should not seed upiId`);
+      assert.equal(company.phone || "", "", `${company.name} should not seed phone`);
+    }
+  });
+});

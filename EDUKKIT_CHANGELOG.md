@@ -20,6 +20,7 @@
 
 ### Changed
 * Qisa Cafe removed from the seed data, the reset script and the UI rules (owner decision). The reset script now seeds the same companies as the app (it was missing MalluTechneer). A Qisa Cafe that already exists in a live database is not touched automatically – remove it in Companies.
+* Removed hardcoded bank account, IFSC, UPI ID, and phone details from seed companies in `server/src/data/store.js` and `server/src/resetDb.js` (owner decision). Existing live company records are unaffected.
 
 ### Added
 * Login / sign-up rate limiting (per server instance), email + password validation (min. 8 characters).
