@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
 function currency(n) {
   return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
@@ -15,6 +16,7 @@ function getThisMonthPrefix() {
 export default function InvoiceListWorkspace({
   billing = [],
   inventory = [],
+  companies = [],
   selectedCompanyInfo = null,
   role = "admin",
   isAdmin = false,
@@ -547,6 +549,15 @@ export default function InvoiceListWorkspace({
                             👁️ View
                           </button>
 
+                          <button
+                            type="button"
+                            className="quick-act-btn btn-stock-in"
+                            onClick={() => openInvoicePdf(bill, resolveCompanyForBill(bill, companies, selectedCompanyInfo))}
+                            title="Download PDF / Print Invoice"
+                          >
+                            🖨️ PDF
+                          </button>
+
                           {balance > 0 && canManage ? (
                             <button
                               type="button"
@@ -753,7 +764,18 @@ export default function InvoiceListWorkspace({
 
             <div className="drawer-sticky-footer">
               <button type="button" className="cancel-row-btn" onClick={() => setSelectedInvoiceDetails(null)}>Close</button>
-              <button type="button" className="save-row-btn" onClick={() => window.print()}>🖨️ Print Invoice Sheet</button>
+              <button
+                type="button"
+                className="save-row-btn"
+                onClick={() =>
+                  openInvoicePdf(
+                    selectedInvoiceDetails,
+                    resolveCompanyForBill(selectedInvoiceDetails, companies, selectedCompanyInfo)
+                  )
+                }
+              >
+                🖨️ Print / Download PDF
+              </button>
             </div>
           </div>
         </div>

@@ -3,6 +3,8 @@ import CustomerManagementWorkspace from "./CustomerManagementWorkspace";
 import InvoiceBuilderWorkspace from "./InvoiceBuilderWorkspace";
 import InvoiceListWorkspace from "./InvoiceListWorkspace";
 import PaymentCollectionWorkspace from "./PaymentCollectionWorkspace";
+import InvoiceSheetPreview from "./InvoiceSheetPreview";
+import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
 function currency(n) {
   return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
@@ -31,19 +33,6 @@ export default function BillingWorkspace({
 }) {
   const [activeSubTab, setActiveSubTab] = useState("dashboard"); // 'dashboard' | 'invoices' | 'customers' | 'quotations' | 'payments'
   const [isCreatingInvoice, setIsCreatingInvoice] = useState(false);
-
-  if (isCreatingInvoice) {
-    return (
-      <InvoiceBuilderWorkspace
-        inventory={inventory}
-        billing={billing}
-        selectedCompanyInfo={selectedCompanyInfo}
-        handleAction={handleAction}
-        withSelectedCompany={withSelectedCompany}
-        onClose={() => setIsCreatingInvoice(false)}
-      />
-    );
-  }
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [customerFilter, setCustomerFilter] = useState("all");
@@ -234,7 +223,8 @@ export default function BillingWorkspace({
   const handlePrint = (bill) => {
     const target = bill || selectedInvoice;
     if (!target) return;
-    window.print();
+    const company = resolveCompanyForBill(target, companies, selectedCompanyInfo);
+    openInvoicePdf(target, company);
   };
 
   const columns = [
@@ -317,6 +307,20 @@ export default function BillingWorkspace({
     { id: "quotations", icon: "📑", label: "Quotations" },
     { id: "payments", icon: "💳", label: "Payments" }
   ];
+
+  if (isCreatingInvoice) {
+    return (
+      <InvoiceBuilderWorkspace
+        inventory={inventory}
+        billing={billing}
+        companies={companies}
+        selectedCompanyInfo={selectedCompanyInfo}
+        handleAction={handleAction}
+        withSelectedCompany={withSelectedCompany}
+        onClose={() => setIsCreatingInvoice(false)}
+      />
+    );
+  }
 
   return (
     <div className="billing-workspace">
@@ -477,13 +481,23 @@ export default function BillingWorkspace({
                               </span>
                             </td>
                             <td style={{ textAlign: "right" }}>
-                              <button
-                                type="button"
-                                className="quick-act-btn btn-details"
-                                onClick={() => setSelectedInvoice(bill)}
-                              >
-                                👁️ View
-                              </button>
+                              <div className="table-quick-actions" style={{ justifyContent: "flex-end" }}>
+                                <button
+                                  type="button"
+                                  className="quick-act-btn btn-details"
+                                  onClick={() => setSelectedInvoice(bill)}
+                                >
+                                  👁️ View
+                                </button>
+                                <button
+                                  type="button"
+                                  className="quick-act-btn btn-stock-in"
+                                  onClick={() => handlePrint(bill)}
+                                  title="Download PDF / Print Invoice"
+                                >
+                                  🖨️ PDF
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -536,6 +550,7 @@ export default function BillingWorkspace({
         <InvoiceListWorkspace
           billing={billing}
           inventory={inventory}
+          companies={companies}
           selectedCompanyInfo={selectedCompanyInfo}
           role={role}
           isAdmin={isAdmin}
@@ -839,76 +854,11 @@ export default function BillingWorkspace({
             </div>
 
             <div className="drawer-scroll-content">
-              <div className="printable-invoice-sheet" id="invoice-sheet">
-                <div className="invoice-sheet-header">
-                  <div>
-                    <h1 className="company-inv-name">{selectedCompanyInfo?.name || selectedInvoice.companyName || "JK Enterprises"}</h1>
-                    <p>{selectedCompanyInfo?.address || ""}</p>
-                    <p>{selectedCompanyInfo?.phone || ""} {selectedCompanyInfo?.email ? `• ${selectedCompanyInfo.email}` : ""}</p>
-                  </div>
-                  <div style={{ textAlign: "right" }}>
-                    <h2 className="inv-sheet-type">{selectedInvoice.billType || "TAX INVOICE"}</h2>
-                    <strong className="inv-sheet-num">#{selectedInvoice.invoiceNumber}</strong>
-                    <p className="inv-sheet-date">Date: {selectedInvoice.invoiceDate}</p>
-                    {selectedInvoice.dueDate ? <p className="inv-sheet-date">Due: {selectedInvoice.dueDate}</p> : null}
-                  </div>
-                </div>
-
-                <div className="invoice-sheet-addresses">
-                  <div>
-                    <span className="sheet-label">BILL TO</span>
-                    <strong className="sheet-cust-name">{selectedInvoice.customerName}</strong>
-                    {selectedInvoice.customerPhone ? <p>{selectedInvoice.customerPhone}</p> : null}
-                  </div>
-
-                  <div>
-                    <span className="sheet-label">STATUS & PAYMENT</span>
-                    <p><strong>Status:</strong> {selectedInvoice.status}</p>
-                    <p><strong>Method:</strong> {selectedInvoice.paymentMethod}</p>
-                  </div>
-                </div>
-
-                <table className="invoice-sheet-table">
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Item & Description</th>
-                      <th style={{ textAlign: "right" }}>Qty</th>
-                      <th style={{ textAlign: "right" }}>Unit Price</th>
-                      <th style={{ textAlign: "right" }}>Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(selectedInvoice.lineItems || []).map((item, idx) => (
-                      <tr key={idx}>
-                        <td>{idx + 1}</td>
-                        <td>{item.description}</td>
-                        <td style={{ textAlign: "right" }}>{item.qty}</td>
-                        <td style={{ textAlign: "right" }}>{currency(item.price)}</td>
-                        <td style={{ textAlign: "right" }}>{currency(item.total)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-
-                <div className="invoice-sheet-summary">
-                  <div className="invoice-bank-details">
-                    <span className="sheet-label">PAYMENT DETAILS</span>
-                    {selectedCompanyInfo ? (
-                      <p>
-                        <strong>Bank:</strong> {selectedCompanyInfo.bankName || "-"} | <strong>A/C:</strong> {selectedCompanyInfo.accountNumber || "-"} | <strong>IFSC:</strong> {selectedCompanyInfo.ifsc || "-"}
-                      </p>
-                    ) : (
-                      <p>Bank / UPI Accepted</p>
-                    )}
-                  </div>
-
-                  <div className="invoice-totals-box">
-                    <div><span>Subtotal</span><strong>{currency(selectedInvoice.subtotal || selectedInvoice.amount)}</strong></div>
-                    <div className="grand-total-row"><span>Grand Total</span><strong>{currency(selectedInvoice.amount || selectedInvoice.totalAmount)}</strong></div>
-                    <div><span>Paid Amount</span><strong>{currency(selectedInvoice.paidAmount || 0)}</strong></div>
-                  </div>
-                </div>
+              <div id="invoice-sheet">
+                <InvoiceSheetPreview
+                  bill={selectedInvoice}
+                  company={resolveCompanyForBill(selectedInvoice, companies, selectedCompanyInfo)}
+                />
               </div>
             </div>
 

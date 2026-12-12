@@ -21,6 +21,9 @@
 ### Changed
 * Qisa Cafe removed from the seed data, the reset script and the UI rules (owner decision). The reset script now seeds the same companies as the app (it was missing MalluTechneer). A Qisa Cafe that already exists in a live database is not touched automatically – remove it in Companies.
 * Removed hardcoded bank account, IFSC, UPI ID, and phone details from seed companies in `server/src/data/store.js` and `server/src/resetDb.js` (owner decision). Existing live company records are unaffected.
+* Fixed blank white-screen crash when clicking **+ New Invoice** in `BillingWorkspace.jsx` (React Rules of Hooks early return before `useState`/`useMemo`).
+* Added the Edukkit A4 PDF invoice design (`client/src/invoicePdf.js` + `client/src/InvoiceSheetPreview.jsx`) matching the company's letterhead layout (royal blue ribbons, kit logo, `NO | DESCRIPTION | PRICE | QTY | TOTAL`, `SUB-TOTAL` / `Total`, `PAYMENT METHOD`, `THANK YOU FOR YOUR BUSINESS`), wired to Billing Dashboard, Invoices list, Invoice Builder (`Save & Download PDF` / `Preview PDF`), and `App.jsx`.
+* Fixed `InvoiceBuilderWorkspace.jsx` double stock deduction / broken `/accounting` POST, defaulted line-item tax to `0%`, added a Company selector when viewing All Companies, and updated `server/src/routes/billing.js` to support `shipping` and skip finance/stock side effects on `Draft` invoices.
 
 ### Added
 * Login / sign-up rate limiting (per server instance), email + password validation (min. 8 characters).

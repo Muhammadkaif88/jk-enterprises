@@ -7,6 +7,7 @@ import RevenueWorkspace from "./RevenueWorkspace";
 import ExecutiveDashboardWorkspace from "./ExecutiveDashboardWorkspace";
 import GlobalSearchModal from "./GlobalSearchModal";
 import NotificationCenterDrawer from "./NotificationCenterDrawer";
+import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
 const API_URL = import.meta.env.VITE_API_URL ||
   (typeof window !== "undefined" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1"
@@ -2297,85 +2298,8 @@ export default function App() {
   }
 
   function printBill(bill) {
-    const company = companies.find((entry) => Number(entry.id) === Number(bill.companyId));
-    const invoiceWindow = window.open("", "_blank", "width=900,height=700");
-    if (!invoiceWindow || !company) return;
-
-    const rows = (bill.lineItems || [])
-      .map(
-        (item, index) => `
-          <tr>
-            <td>${index + 1}</td>
-            <td>${item.description || ""}</td>
-            <td>${item.qty || 0}</td>
-            <td>${currency(item.price || 0)}</td>
-            <td>${currency(item.total || 0)}</td>
-          </tr>
-        `
-      )
-      .join("");
-
-    invoiceWindow.document.write(`
-      <html>
-        <head>
-          <title>Invoice ${bill.invoiceNumber}</title>
-          <style>
-            body { font-family: Arial, sans-serif; padding: 32px; color: #1d1b16; }
-            .head { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:24px; }
-            .company { max-width: 45%; }
-            .company h1 { margin:0 0 8px; font-size:28px; }
-            .muted { color:#655d50; line-height:1.6; }
-            .badge { padding:6px 10px; border:1px solid #d6c6b5; border-radius:999px; font-size:12px; }
-            .grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:24px; }
-            table { width:100%; border-collapse:collapse; margin-bottom:24px; }
-            th, td { border-bottom:1px solid #ddd; padding:10px; text-align:left; }
-            .totals { margin-left:auto; width:320px; }
-            .totals div { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #eee; }
-            .footer { margin-top:24px; }
-          </style>
-        </head>
-        <body>
-          <div class="head">
-            <div class="company">
-              <h1>${company.name}</h1>
-              <div class="muted">${company.address || ""}<br/>${company.phone || ""}<br/>${company.email || ""}</div>
-            </div>
-            <div>
-              <div class="badge">INVOICE</div>
-              <div class="muted" style="margin-top:12px;">Invoice # ${bill.invoiceNumber}<br/>Invoice Date: ${bill.invoiceDate}<br/>Due Date: ${bill.dueDate || "-"}</div>
-            </div>
-          </div>
-          <div class="grid">
-            <div>
-              <strong>Bill To</strong>
-              <div class="muted">${bill.customerName || ""}<br/>${bill.customerAddress || ""}<br/>${bill.customerPhone || ""}</div>
-            </div>
-            <div>
-              <strong>Payment Method</strong>
-              <div class="muted">${bill.paymentMethod || "Bank / UPI"}<br/>Bank: ${company.bankName || ""}<br/>A/C: ${company.accountNumber || ""}<br/>IFSC: ${company.ifsc || ""}<br/>UPI: ${company.upiId || ""}</div>
-            </div>
-          </div>
-          <table>
-            <thead>
-              <tr><th>No</th><th>Description</th><th>Qty</th><th>Price</th><th>Total</th></tr>
-            </thead>
-            <tbody>${rows}</tbody>
-          </table>
-          <div class="totals">
-            <div><span>Sub Total</span><strong>${currency(bill.subtotal)}</strong></div>
-            <div><span>Discount</span><strong>${currency(bill.discount || 0)}</strong></div>
-            <div><span>Paid</span><strong>${currency(bill.paidAmount || 0)}</strong></div>
-            <div><span>Balance Due</span><strong>${currency(bill.balanceDue)}</strong></div>
-          </div>
-          <div class="footer muted">
-            ${bill.description || "Thank you for your business."}
-          </div>
-        </body>
-      </html>
-    `);
-    invoiceWindow.document.close();
-    invoiceWindow.focus();
-    invoiceWindow.print();
+    const company = resolveCompanyForBill(bill, companies, selectedCompanyInfo);
+    openInvoicePdf(bill, company);
   }
 
   const handleLogin = (data) => {

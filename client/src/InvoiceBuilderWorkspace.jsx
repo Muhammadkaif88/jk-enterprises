@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
 function currency(n) {
   return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
@@ -17,17 +18,42 @@ function getFutureDate(days = 15) {
 export default function InvoiceBuilderWorkspace({
   inventory = [],
   billing = [],
+  companies = [],
   selectedCompanyInfo = null,
   handleAction,
   withSelectedCompany,
   onClose
 }) {
-  // Auto-generated Invoice Number
-  const [invoiceNumber] = useState(() => `INV-2026-${Math.floor(1000 + Math.random() * 9000)}`);
+  const activeCompanies = useMemo(
+    () => (companies || []).filter((c) => !c.isArchived),
+    [companies]
+  );
+  const [targetCompanyId, setTargetCompanyId] = useState(
+    () => selectedCompanyInfo?.id || activeCompanies[0]?.id || ""
+  );
+  const activeCompany = useMemo(
+    () =>
+      activeCompanies.find((c) => Number(c.id) === Number(targetCompanyId)) ||
+      selectedCompanyInfo ||
+      activeCompanies[0] ||
+      null,
+    [activeCompanies, targetCompanyId, selectedCompanyInfo]
+  );
+
+  // Preview number (server assigns exact sequential number like 2026041 on save)
+  const [invoiceNumber] = useState(() => {
+    const year = String(new Date().getFullYear());
+    const nums = billing
+      .map((entry) => Number(String(entry.invoiceNumber || "").replace(/\D/g, "")))
+      .filter((n) => Number.isFinite(n) && String(n).startsWith(year));
+    const max = nums.length ? Math.max(...nums) : Number(`${year}0000`);
+    return String(max + 1);
+  });
   const [invoiceDate, setInvoiceDate] = useState(getTodayString());
-  const [dueDate, setDueDate] = useState(getFutureDate(15));
+  const [dueDate, setDueDate] = useState(getTodayString());
   const [billType, setBillType] = useState("Tax Invoice");
   const [salesPerson, setSalesPerson] = useState("Primary Admin");
+  const [saving, setSaving] = useState(false);
 
   // Customer Selection State
   const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -72,7 +98,7 @@ export default function InvoiceBuilderWorkspace({
       qty: 1,
       price: 0,
       discount: 0,
-      tax: 18
+      tax: 0
     }
   ]);
 
@@ -110,13 +136,18 @@ export default function InvoiceBuilderWorkspace({
       productName: `${item.partName} ${item.partValue ? `(${item.partValue})` : ""}`.trim(),
       sku: `SKU-${item.id}`,
       unit: "PCS",
-      availableStock: Number(item.initialQty || item.quantity || 50),
+      availableStock: Number(item.stockQty ?? item.initialQty ?? item.quantity ?? 0),
       qty: 1,
       price: Number(item.unitCost || 0),
       discount: 0,
-      tax: 18
+      tax: 0
     };
-    setLineItems((prev) => [...prev, newLine]);
+    setLineItems((prev) => {
+      if (prev.length === 1 && !prev[0].productName.trim() && Number(prev[0].price || 0) === 0) {
+        return [newLine];
+      }
+      return [...prev, newLine];
+    });
     setProductSearch("");
   };
 
@@ -134,7 +165,7 @@ export default function InvoiceBuilderWorkspace({
         qty: 1,
         price: 0,
         discount: 0,
-        tax: 18
+        tax: 0
       }
     ]);
   };
@@ -200,28 +231,18 @@ export default function InvoiceBuilderWorkspace({
     return calculatedItems.some((i) => i.isStockLow && i.inventoryId);
   }, [calculatedItems]);
 
-  // Submit Invoice
-  const handleSaveInvoice = (status = "Paid") => {
-    if (!selectedCustomer) {
-      alert("Please select a customer before saving the invoice.");
-      return;
-    }
-
-    if (!calculatedItems.length || !calculatedItems[0].productName) {
-      alert("Please add at least one valid product line item.");
-      return;
-    }
-
-    if (status !== "Draft" && hasStockDeficit) {
-      alert("⚠️ Cannot confirm invoice: Requested quantity for one or more items exceeds available stock. Please reduce quantity or Save as Draft.");
-      return;
-    }
-
-    const payload = {
+  const buildPayload = (status = "Paid") => {
+    const validItems = calculatedItems.filter((i) => String(i.productName || "").trim());
+    const effectivePaid =
+      status === "Paid" && Number(paidAmount || 0) === 0
+        ? grandTotal
+        : Number(paidAmount || 0);
+    const effectiveBalance = Math.max(0, grandTotal - effectivePaid);
+    const base = {
       invoiceNumber,
-      customerName: selectedCustomer.name,
-      customerPhone: selectedCustomer.phone || "",
-      customerAddress: selectedCustomer.address || "",
+      customerName: selectedCustomer?.name || "",
+      customerPhone: selectedCustomer?.phone || "",
+      customerAddress: selectedCustomer?.address || "",
       invoiceDate,
       dueDate,
       billType,
@@ -229,15 +250,15 @@ export default function InvoiceBuilderWorkspace({
       paymentMethod,
       status,
       subtotal,
-      discount: globalDiscount,
-      shipping: shippingCharge,
+      discount: Number(globalDiscount || 0),
+      shipping: Number(shippingCharge || 0),
       amount: grandTotal,
-      paidAmount: Number(paidAmount || 0),
-      balanceDue,
+      paidAmount: effectivePaid,
+      balanceDue: effectiveBalance,
       customerNotes,
       internalNotes,
       terms,
-      lineItems: calculatedItems.map((i) => ({
+      lineItems: validItems.map((i) => ({
         inventoryId: i.inventoryId ? Number(i.inventoryId) : null,
         description: i.productName,
         qty: i.qty,
@@ -248,85 +269,57 @@ export default function InvoiceBuilderWorkspace({
         total: i.lineTotal
       }))
     };
+    const withCompany = withSelectedCompany ? withSelectedCompany(base) : base;
+    if (!withCompany.companyId && activeCompany?.id) {
+      withCompany.companyId = Number(activeCompany.id);
+    }
+    return withCompany;
+  };
 
-    // Automatic Inventory Stock Reduction & Movement Logging
-    if (status !== "Draft") {
-      calculatedItems.forEach((item) => {
-        if (item.inventoryId) {
-          const invItem = inventory.find((i) => Number(i.id) === Number(item.inventoryId));
-          const currentStock = Number(invItem?.initialQty || invItem?.quantity || item.availableStock || 0);
-          const updatedStock = Math.max(0, currentStock - item.qty);
+  const handlePreviewPdf = () => {
+    const draftBill = buildPayload("Paid");
+    const company = resolveCompanyForBill(draftBill, companies, activeCompany);
+    openInvoicePdf(draftBill, company);
+  };
 
-          // 1. Update Inventory API
-          handleAction("PUT", `/inventory/${item.inventoryId}`, {
-            initialQty: updatedStock,
-            quantity: updatedStock
-          });
-
-          // 2. Log Stock Movement History
-          try {
-            const companyId = selectedCompanyInfo?.id || "default";
-            const historyKey = `erp_stock_history_${companyId}`;
-            const existingHistory = JSON.parse(localStorage.getItem(historyKey) || "[]");
-            const newLog = {
-              id: `LOG-${Date.now()}-${Math.random()}`,
-              type: "Sales",
-              date: invoiceDate,
-              invoiceNumber,
-              inventoryId: item.inventoryId,
-              productName: item.productName,
-              qty: item.qty,
-              prevQty: currentStock,
-              newQty: updatedStock,
-              createdBy: salesPerson
-            };
-            localStorage.setItem(historyKey, JSON.stringify([newLog, ...existingHistory]));
-          } catch (err) {
-            console.error("Failed to write stock history:", err);
-          }
-        }
-      });
+  // Submit Invoice
+  const handleSaveInvoice = async (status = "Paid", openPdfAfter = false) => {
+    if (!selectedCustomer) {
+      alert("Please select or quick-add a customer before saving the invoice.");
+      return;
     }
 
-    handleAction("POST", "/billing", withSelectedCompany(payload));
+    const validItems = calculatedItems.filter((i) => String(i.productName || "").trim());
+    if (!validItems.length) {
+      alert("Please add at least one valid product line item.");
+      return;
+    }
 
-    // Automatic Accounting Income Entry & Audit Ledger Logging
-    if (status !== "Draft" && Number(paidAmount || grandTotal) > 0) {
-      const accPayload = {
-        date: invoiceDate,
-        description: `Invoice Sales #${invoiceNumber} (${selectedCustomer.name})`,
-        type: "Income",
-        category: "Sales Invoice",
-        amount: Number(paidAmount || grandTotal),
-        paymentMethod,
-        reference: invoiceNumber,
-        customerName: selectedCustomer.name
-      };
-      handleAction("POST", "/accounting", withSelectedCompany(accPayload));
+    if (status !== "Draft" && hasStockDeficit) {
+      alert("⚠️ Cannot confirm invoice: Requested quantity for one or more items exceeds available stock. Please reduce quantity or Save as Draft.");
+      return;
+    }
 
-      try {
-        const companyId = selectedCompanyInfo?.id || "default";
-        const ledgerKey = `erp_accounting_ledger_${companyId}`;
-        const existingLedger = JSON.parse(localStorage.getItem(ledgerKey) || "[]");
-        const auditEntry = {
-          id: `ACC-INV-${Date.now()}`,
-          date: invoiceDate,
-          reference: invoiceNumber,
-          customerName: selectedCustomer.name,
-          description: `Invoice Sales Settlement #${invoiceNumber}`,
-          debit: Number(paidAmount || grandTotal),
-          credit: 0,
-          paymentMethod,
-          createdBy: salesPerson,
-          createdAt: new Date().toISOString()
-        };
-        localStorage.setItem(ledgerKey, JSON.stringify([auditEntry, ...existingLedger]));
-      } catch (err) {
-        console.error("Failed to write accounting audit ledger:", err);
+    const payload = buildPayload(status);
+    if (!payload.companyId) {
+      alert("Please select a company before saving the invoice.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const savedBill = await handleAction("POST", "/billing", payload);
+      if (!savedBill) return;
+
+      if (openPdfAfter) {
+        const company = resolveCompanyForBill(savedBill, companies, activeCompany);
+        openInvoicePdf(savedBill, company);
       }
-    }
 
-    if (onClose) onClose();
+      if (onClose) onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleQuickCustomerSave = (e) => {
@@ -359,14 +352,17 @@ export default function InvoiceBuilderWorkspace({
         </div>
 
         <div className="inventory-action-group">
-          <button type="button" className="cancel-row-btn" onClick={onClose}>
+          <button type="button" className="cancel-row-btn" onClick={onClose} disabled={saving}>
             ✕ Cancel
           </button>
-          <button type="button" className="btn-secondary" onClick={() => handleSaveInvoice("Draft")}>
+          <button type="button" className="btn-secondary" onClick={handlePreviewPdf} disabled={saving}>
+            👁️ Preview PDF
+          </button>
+          <button type="button" className="btn-secondary" onClick={() => handleSaveInvoice("Draft", false)} disabled={saving}>
             💾 Save Draft
           </button>
-          <button type="button" className="btn-primary" onClick={() => handleSaveInvoice("Paid")}>
-            🚀 Save & Generate Invoice
+          <button type="button" className="btn-primary" onClick={() => handleSaveInvoice("Paid", true)} disabled={saving}>
+            {saving ? "Saving..." : "🚀 Save & Download PDF"}
           </button>
         </div>
       </div>
@@ -383,6 +379,20 @@ export default function InvoiceBuilderWorkspace({
             </div>
 
             <div className="form-group-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+              {activeCompanies.length > 0 ? (
+                <div className="form-group">
+                  <label>Company *</label>
+                  <select
+                    value={targetCompanyId}
+                    onChange={(e) => setTargetCompanyId(Number(e.target.value))}
+                  >
+                    {activeCompanies.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+
               <div className="form-group">
                 <label>Invoice Number *</label>
                 <input value={invoiceNumber} disabled readOnly style={{ background: "#f8fafc", fontWeight: "700" }} />
@@ -505,7 +515,7 @@ export default function InvoiceBuilderWorkspace({
                     >
                       <div className="dropdown-item-info">
                         <strong>{p.partName} {p.partValue ? `(${p.partValue})` : ""}</strong>
-                        <small>{p.category || "General"} • Stock: {p.initialQty || p.quantity || 0} PCS</small>
+                        <small>{p.category || "General"} • Stock: {p.stockQty ?? p.initialQty ?? p.quantity ?? 0} PCS</small>
                       </div>
                       <strong className="dropdown-item-price">{currency(p.unitCost || 0)}</strong>
                     </button>
@@ -753,16 +763,28 @@ export default function InvoiceBuilderWorkspace({
                 type="button"
                 className="btn-primary"
                 style={{ width: "100%", justifyContent: "center", padding: "12px" }}
-                onClick={() => handleSaveInvoice("Paid")}
+                onClick={() => handleSaveInvoice("Paid", true)}
+                disabled={saving}
               >
-                🚀 Save & Generate Invoice
+                {saving ? "Saving..." : "🚀 Save & Download PDF"}
               </button>
 
               <button
                 type="button"
                 className="btn-secondary"
                 style={{ width: "100%", justifyContent: "center" }}
-                onClick={() => handleSaveInvoice("Draft")}
+                onClick={() => handleSaveInvoice("Paid", false)}
+                disabled={saving}
+              >
+                ✅ Save Invoice Only
+              </button>
+
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ width: "100%", justifyContent: "center" }}
+                onClick={() => handleSaveInvoice("Draft", false)}
+                disabled={saving}
               >
                 💾 Save as Draft
               </button>
@@ -772,6 +794,7 @@ export default function InvoiceBuilderWorkspace({
                 className="cancel-row-btn"
                 style={{ width: "100%", justifyContent: "center" }}
                 onClick={onClose}
+                disabled={saving}
               >
                 Cancel
               </button>

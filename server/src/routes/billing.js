@@ -38,13 +38,13 @@ function normalizeLineItems(items = []) {
   }));
 }
 
-function computeBilling(lineItems, discount, paidAmount) {
+function computeBilling(lineItems, discount, paidAmount, shipping = 0) {
   const subtotal = lineItems.reduce((sum, item) => sum + Number(item.total || 0), 0);
-  const amount = subtotal - discount;
+  const amount = Math.max(0, subtotal + Number(shipping || 0) - Number(discount || 0));
   return {
     subtotal,
     amount,
-    balanceDue: amount - paidAmount
+    balanceDue: Math.max(0, amount - Number(paidAmount || 0))
   };
 }
 
@@ -153,6 +153,7 @@ billingRouter.post("/", authorize("technician"), (req, res) => {
     lineItems: normalizeLineItems(req.body.lineItems || []),
     paymentMethod: req.body.paymentMethod || "Bank / UPI",
     discount: Number(req.body.discount || 0),
+    shipping: Number(req.body.shipping || 0),
     paidAmount: Number(req.body.paidAmount || 0),
     subtotal: 0,
     amount: 0,
@@ -162,8 +163,10 @@ billingRouter.post("/", authorize("technician"), (req, res) => {
     dueDate: req.body.dueDate || ""
   };
 
-  Object.assign(bill, computeBilling(bill.lineItems, bill.discount, bill.paidAmount));
-  applyBillingEffects(db, bill);
+  Object.assign(bill, computeBilling(bill.lineItems, bill.discount, bill.paidAmount, bill.shipping));
+  if (String(bill.status || "").toLowerCase() !== "draft") {
+    applyBillingEffects(db, bill);
+  }
 
   db.billing.unshift(bill);
   writeDb(db);
@@ -189,14 +192,17 @@ billingRouter.put("/:id", authorize("technician"), (req, res) => {
     lineItems: Array.isArray(req.body.lineItems) ? normalizeLineItems(req.body.lineItems) : bill.lineItems,
     paymentMethod: req.body.paymentMethod ?? bill.paymentMethod,
     discount: req.body.discount !== undefined ? Number(req.body.discount) : bill.discount,
+    shipping: req.body.shipping !== undefined ? Number(req.body.shipping) : Number(bill.shipping || 0),
     paidAmount: req.body.paidAmount !== undefined ? Number(req.body.paidAmount) : bill.paidAmount,
     status: req.body.status ?? bill.status,
     invoiceDate: req.body.invoiceDate ?? bill.invoiceDate,
     dueDate: req.body.dueDate ?? bill.dueDate
   });
 
-  Object.assign(bill, computeBilling(bill.lineItems, bill.discount, bill.paidAmount));
-  applyBillingEffects(db, bill);
+  Object.assign(bill, computeBilling(bill.lineItems, bill.discount, bill.paidAmount, bill.shipping));
+  if (String(bill.status || "").toLowerCase() !== "draft") {
+    applyBillingEffects(db, bill);
+  }
 
   writeDb(db);
   res.json(bill);
