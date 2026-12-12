@@ -511,7 +511,7 @@ function normalizeDb(data) {
     );
   }
 
-  return {
+  const nextDb = {
     ...seedData,
     ...data,
     companies: currentCompanies.map(normalizeCompany),
@@ -532,15 +532,40 @@ function normalizeDb(data) {
     salaries: (data.salaries || seedData.salaries || []).map(normalizeSalary),
     users,
     masterData: data.masterData || seedData.masterData,
+    customers: Array.isArray(data.customers) ? data.customers.map((c) => withCompany(c)) : [],
+    payments: Array.isArray(data.payments) ? data.payments.map((p) => withCompany(p)) : [],
+    stockMovements: Array.isArray(data.stockMovements) ? data.stockMovements.map((m) => withCompany(m)) : [],
+    accountingLedger: Array.isArray(data.accountingLedger) ? data.accountingLedger.map((l) => withCompany(l)) : [],
+    roles: Array.isArray(data.roles) ? data.roles : [],
+    rolePermissions: Array.isArray(data.rolePermissions) ? data.rolePermissions : [],
+    userRoles: Array.isArray(data.userRoles) ? data.userRoles : [],
+    userPermissionOverrides: Array.isArray(data.userPermissionOverrides) ? data.userPermissionOverrides : [],
+    companyModules: Array.isArray(data.companyModules) ? data.companyModules : [],
+    auditLogs: Array.isArray(data.auditLogs) ? data.auditLogs : [],
+    systemSettings: {
+      recycleBinRetentionDays: 10,
+      currency: "INR",
+      dateFormat: "DD/MM/YYYY",
+      invoicePrefix: "INV-",
+      quotationPrefix: "QTN-",
+      customerPrefix: "CUST-",
+      productPrefix: "PRD-",
+      timezone: "Asia/Kolkata",
+      ...(data.systemSettings || {})
+    },
+    backupHistory: Array.isArray(data.backupHistory) ? data.backupHistory : [],
     integrations: {
       googleDrive: data.integrations?.googleDrive
         ? { ...data.integrations.googleDrive }
         : null
     }
   };
+  seedDefaultRbac(nextDb);
+  return nextDb;
 }
 
 import { sanitizeDbForExport } from "../security/sanitizeExport.js";
+import { seedDefaultRbac } from "../security/permissions.js";
 export { sanitizeDbForExport };
 
 function pickLatestExistingPath(paths) {

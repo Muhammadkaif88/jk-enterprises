@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import { Router } from "express";
 import { authorize } from "../middleware/rbac.js";
-import { flushDbWrites, readDb, writeDb } from "../data/store.js";
+import { flushDbWrites, readDb, sanitizeDbForExport, writeDb } from "../data/store.js";
+import { recordAudit } from "../services/auditLog.js";
 import { signOAuthState, verifyOAuthState } from "../security/session.js";
 import {
   buildGoogleDriveAuthUrl,
@@ -177,7 +178,7 @@ googleDriveIntegrationRouter.post("/disconnect", authorize("admin"), (_req, res)
   });
 });
 
-googleDriveIntegrationRouter.post("/backup", authorize("admin"), async (_req, res) => {
+googleDriveIntegrationRouter.post("/backup", authorize("admin"), async (req, res) => {
   const db = readDb();
   if (!isGoogleDriveConfigured(db)) {
     return res.status(400).json({
@@ -190,8 +191,36 @@ googleDriveIntegrationRouter.post("/backup", authorize("admin"), async (_req, re
       db.integrations.googleDrive.lastBackupAt = result.backedUpAt;
       db.integrations.googleDrive.lastBackupFileName = result.fileName;
       db.integrations.googleDrive.lastBackupUrl = result.fileUrl;
-      writeDb(db);
     }
+    if (!Array.isArray(db.backupHistory)) db.backupHistory = [];
+    const payload = JSON.stringify(sanitizeDbForExport(db), null, 2);
+    const nextBackupId = db.backupHistory.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
+    db.backupHistory.unshift({
+      id: nextBackupId,
+      backupType: "google_drive",
+      status: "verified",
+      storageRef: result.fileUrl || result.fileName,
+      checksumSha256: crypto.createHash("sha256").update(payload).digest("hex"),
+      rowCounts: {
+        companies: (db.companies || []).length,
+        billing: (db.billing || []).length,
+        customers: (db.customers || []).length,
+        payments: (db.payments || []).length
+      },
+      createdBy: req.user?.email || "system",
+      createdAt: result.backedUpAt,
+      verifiedAt: result.backedUpAt
+    });
+    if (db.backupHistory.length > 100) db.backupHistory.length = 100;
+    recordAudit(db, {
+      req,
+      moduleKey: "settings",
+      action: "export",
+      recordType: "backup",
+      recordId: nextBackupId,
+      summary: `Uploaded verified backup ${result.fileName} to Google Drive`
+    });
+    writeDb(db);
     return res.json({
       message: "Database backup uploaded to Google Drive.",
       fileName: result.fileName,

@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { API_URL, authFetch } from "./authFetch.js";
 import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
 function currency(n) {
@@ -60,17 +61,34 @@ export default function InvoiceBuilderWorkspace({
   const [isQuickCustomerOpen, setIsQuickCustomerOpen] = useState(false);
   const [quickCustomerForm, setQuickCustomerForm] = useState({ name: "", phone: "", address: "" });
 
+  // Server-backed customers for this company
+  const [serverCustomers, setServerCustomers] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadServerCustomers = async () => {
+      try {
+        const q = activeCompany?.id ? `?companyId=${activeCompany.id}` : "";
+        const res = await authFetch(`${API_URL}/customers${q}`);
+        if (res.ok && active) {
+          setServerCustomers(await res.json());
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+    loadServerCustomers();
+    return () => {
+      active = false;
+    };
+  }, [activeCompany?.id]);
+
   // Extract unique customers
   const customers = useMemo(() => {
     const map = new Map();
-    try {
-      const saved = localStorage.getItem(`erp_customer_store_${selectedCompanyInfo?.id || "default"}`);
-      if (saved) {
-        JSON.parse(saved).forEach((c) => map.set(c.name, c));
-      }
-    } catch (e) {
-      console.error(e);
-    }
+    serverCustomers.forEach((c) => {
+      if (c?.name) map.set(c.name, c);
+    });
 
     billing.forEach((b) => {
       if (b.customerName && !map.has(b.customerName)) {
@@ -84,7 +102,7 @@ export default function InvoiceBuilderWorkspace({
     });
 
     return Array.from(map.values());
-  }, [billing, selectedCompanyInfo]);
+  }, [serverCustomers, billing]);
 
   // Product Line Items State
   const [lineItems, setLineItems] = useState([
@@ -322,7 +340,7 @@ export default function InvoiceBuilderWorkspace({
     }
   };
 
-  const handleQuickCustomerSave = (e) => {
+  const handleQuickCustomerSave = async (e) => {
     e.preventDefault();
     if (!quickCustomerForm.name.trim()) return;
     const newCust = {
@@ -331,7 +349,28 @@ export default function InvoiceBuilderWorkspace({
       address: quickCustomerForm.address.trim() || "N/A",
       outstandingDue: 0
     };
-    setSelectedCustomer(newCust);
+    try {
+      const res = await authFetch(`${API_URL}/customers`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyId: activeCompany?.id || selectedCompanyInfo?.id || 1,
+          name: newCust.name,
+          phone: quickCustomerForm.phone.trim(),
+          address: quickCustomerForm.address.trim(),
+          customerType: "Retail"
+        })
+      });
+      if (res.ok) {
+        const saved = await res.json();
+        setServerCustomers((prev) => [saved, ...prev]);
+        setSelectedCustomer(saved);
+      } else {
+        setSelectedCustomer(newCust);
+      }
+    } catch {
+      setSelectedCustomer(newCust);
+    }
     setIsQuickCustomerOpen(false);
     setQuickCustomerForm({ name: "", phone: "", address: "" });
   };

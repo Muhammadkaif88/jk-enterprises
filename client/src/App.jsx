@@ -1663,6 +1663,7 @@ export default function App() {
   const [selectedProjectFiles, setSelectedProjectFiles] = useState([]);
   const [selectedIdeaFiles, setSelectedIdeaFiles] = useState([]);
   const [driveStatus, setDriveStatus] = useState({ configured: false, mode: null });
+  const [rbacState, setRbacState] = useState(null);
 
   const role = user?.role || "guest";
   const staffCategory = user?.staffCategory || "";
@@ -1699,8 +1700,22 @@ export default function App() {
   const companyScopedSections = new Set(["inventory", "finance", "billing", "projects", "staffTracking", "tasks"]);
   const visibleSections = sections.filter(
     (section) => {
-      // General role access check
-      if (!allowedSectionIds.has(section.id)) return false;
+      const moduleKey = section.id === "finance" ? "accounting" : section.id;
+
+      // Apply server-driven RBAC permissions & company module toggles once loaded
+      if (rbacState && !rbacState.isSuperAdmin) {
+        if (Array.isArray(rbacState.enabledModules) && !rbacState.enabledModules.includes(moduleKey)) {
+          return false;
+        }
+        const perms = rbacState.permissions?.[moduleKey];
+        if (perms) {
+          if (!perms.view) return false;
+        } else if (!allowedSectionIds.has(section.id)) {
+          return false;
+        }
+      } else if (!allowedSectionIds.has(section.id)) {
+        return false;
+      }
 
       // Hidden sections by company code
       if (hiddenSectionIds.has(section.id)) return false;
@@ -1803,7 +1818,8 @@ export default function App() {
 
     try {
       if (isInvestor) {
-        const [companyRows, overviewData, financeRows, financeTotals, investmentRows, revSummary] = await Promise.all([
+        const [meInfo, companyRows, overviewData, financeRows, financeTotals, investmentRows, revSummary] = await Promise.all([
+          api("/auth/me").catch(() => null),
           api("/companies"),
           api("/overview"),
           api("/finance"),
@@ -1811,6 +1827,7 @@ export default function App() {
           api("/investments"),
           api("/revenue-summary")
         ]);
+        if (meInfo?.rbac) setRbacState(meInfo.rbac);
 
         setAllCompanies(companyRows);
         setCompanies(companyRows.filter((c) => c.isActive !== false));
@@ -1865,7 +1882,8 @@ export default function App() {
         api("/tasks"),
         api("/print-orders"),
         canManagePeople ? api("/print-orders/alerts") : Promise.resolve([]),
-        api("/projects/drive-status").catch(() => ({ configured: false, mode: null }))
+        api("/projects/drive-status").catch(() => ({ configured: false, mode: null })),
+        api("/auth/me").catch(() => null)
       ]);
 
       setAllCompanies(baseRequests[0]);
@@ -1885,6 +1903,9 @@ export default function App() {
       setPrintOrders(baseRequests[11]);
       setPrintAlerts(baseRequests[12]);
       setDriveStatus(baseRequests[13] || { configured: false, mode: null });
+      if (baseRequests[14]?.rbac) {
+        setRbacState(baseRequests[14].rbac);
+      }
 
       if (canViewFinance) {
         const [financeRows, financeTotals, investmentRows, billingRows, revSummary] = await Promise.all([

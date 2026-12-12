@@ -37,3 +37,14 @@ export function scopeRecords(records, companyId) {
 export function resolveCompany(db, companyId) {
   return db.companies.find((entry) => entry.id === Number(companyId)) || null;
 }
+
+export function assertRecordInScope(res, record, scopedCompanyId) {
+  if (scopedCompanyId === "all") {
+    return true;
+  }
+  if (!record || Number(record.companyId) !== Number(scopedCompanyId)) {
+    res.status(404).json({ message: "Record not found." });
+    return false;
+  }
+  return true;
+}

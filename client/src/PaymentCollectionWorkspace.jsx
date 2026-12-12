@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { API_URL, authFetch } from "./authFetch.js";
 
 function currency(n) {
   return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
@@ -24,33 +25,37 @@ export default function PaymentCollectionWorkspace({
   const canManage = isAdmin || role === "admin" || role === "manager";
   const companyId = selectedCompanyInfo?.id || "default";
 
-  // Persistent Payment Store scoped by company
-  const [localPayments, setLocalPayments] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`erp_payment_store_${companyId}`);
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Server-backed Payment Store scoped by company
+  const [localPayments, setLocalPayments] = useState([]);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(`erp_payment_store_${companyId}`);
-      setLocalPayments(saved ? JSON.parse(saved) : []);
-    } catch {
-      setLocalPayments([]);
-    }
-  }, [companyId]);
-
-  const saveLocalPayments = (newStore) => {
-    setLocalPayments(newStore);
-    try {
-      localStorage.setItem(`erp_payment_store_${companyId}`, JSON.stringify(newStore));
-    } catch (e) {
-      console.error(e);
-    }
-  };
+    let active = true;
+    const loadPayments = async () => {
+      try {
+        const query = selectedCompanyInfo?.id ? `?companyId=${selectedCompanyInfo.id}` : "";
+        const res = await authFetch(`${API_URL}/payments${query}`);
+        if (res.ok && active) {
+          const rows = await res.json();
+          setLocalPayments(
+            rows.map((p) => ({
+              ...p,
+              receiptNumber: p.referenceNo || `RCT-${p.id}`,
+              invoiceNumber: p.invoiceRef || "",
+              amountPaid: Number(p.amount ?? p.amountPaid ?? 0),
+              balanceRemaining: Number(p.balanceRemaining || 0),
+              status: p.status === "received" ? "Paid" : (p.status || "Paid")
+            }))
+          );
+        }
+      } catch {
+        // Keep empty on transient network error
+      }
+    };
+    loadPayments();
+    return () => {
+      active = false;
+    };
+  }, [companyId, selectedCompanyInfo?.id]);
 
   // Combine Billing Paid Invoices + Local Payment Receipts
   const allPayments = useMemo(() => {
@@ -211,7 +216,7 @@ export default function PaymentCollectionWorkspace({
   };
 
   // Submit Payment Record
-  const handleSavePaymentRecord = (e) => {
+  const handleSavePaymentRecord = async (e) => {
     e.preventDefault();
     if (!selectedTargetInvoice) {
       alert("Please select an invoice to record payment.");
@@ -231,9 +236,10 @@ export default function PaymentCollectionWorkspace({
     const newStatus = newBalance === 0 ? "Paid" : "Partially Paid";
 
     // Create Payment Receipt Object
+    const receiptNumber = `RCT-2026-${Math.floor(1000 + Math.random() * 9000)}`;
     const receiptObj = {
       id: `RCT-${Date.now()}`,
-      receiptNumber: `RCT-2026-${Math.floor(1000 + Math.random() * 9000)}`,
+      receiptNumber,
       paymentDate: recordForm.paymentDate || getTodayString(),
       invoiceNumber: selectedTargetInvoice.invoiceNumber,
       customerName: selectedTargetInvoice.customerName,
@@ -242,11 +248,35 @@ export default function PaymentCollectionWorkspace({
       balanceRemaining: newBalance,
       collectedBy: recordForm.collectedBy,
       status: newBalance === 0 ? "Paid" : "Partial",
-      referenceNo: recordForm.referenceNo || "N/A",
+      referenceNo: recordForm.referenceNo || receiptNumber,
       notes: recordForm.notes || "Payment settlement"
     };
 
-    saveLocalPayments([receiptObj, ...localPayments]);
+    try {
+      const payRes = await authFetch(`${API_URL}/payments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyId: selectedCompanyInfo?.id || selectedTargetInvoice.companyId || 1,
+          customerName: selectedTargetInvoice.customerName,
+          invoiceRef: selectedTargetInvoice.invoiceNumber,
+          paymentDate: receiptObj.paymentDate,
+          amount: recAmount,
+          paymentMethod: recordForm.paymentMethod,
+          referenceNo: receiptObj.referenceNo,
+          status: "received",
+          notes: receiptObj.notes
+        })
+      });
+      if (payRes.ok) {
+        const savedPay = await payRes.json();
+        setLocalPayments((prev) => [{ ...receiptObj, id: savedPay.id }, ...prev]);
+      } else {
+        setLocalPayments((prev) => [receiptObj, ...prev]);
+      }
+    } catch {
+      setLocalPayments((prev) => [receiptObj, ...prev]);
+    }
 
     // Update Billing Record
     handleAction("PUT", `/billing/${selectedTargetInvoice.id}`, {
@@ -256,7 +286,7 @@ export default function PaymentCollectionWorkspace({
       paymentMethod: recordForm.paymentMethod
     });
 
-    // Post Accounting Entry & Ledger Audit Log
+    // Post Accounting Entry & Server Ledger Entry
     const accPayload = {
       date: recordForm.paymentDate || getTodayString(),
       description: `Payment Receipt #${receiptObj.receiptNumber} for Inv #${selectedTargetInvoice.invoiceNumber} (${selectedTargetInvoice.customerName})`,
@@ -269,35 +299,29 @@ export default function PaymentCollectionWorkspace({
     };
     handleAction("POST", "/accounting", withSelectedCompany ? withSelectedCompany(accPayload) : accPayload);
 
-    try {
-      const ledgerKey = `erp_accounting_ledger_${companyId}`;
-      const existingLedger = JSON.parse(localStorage.getItem(ledgerKey) || "[]");
-      const auditEntry = {
-        id: `ACC-RCT-${Date.now()}`,
-        date: recordForm.paymentDate || getTodayString(),
+    authFetch(`${API_URL}/accounting-ledger`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        companyId: selectedCompanyInfo?.id || selectedTargetInvoice.companyId || 1,
+        entryDate: recordForm.paymentDate || getTodayString(),
         reference: receiptObj.receiptNumber,
-        customerName: selectedTargetInvoice.customerName,
+        partyName: selectedTargetInvoice.customerName,
         description: `Payment Settlement #${receiptObj.receiptNumber} for Inv #${selectedTargetInvoice.invoiceNumber}`,
         debit: recAmount,
         credit: 0,
         paymentMethod: recordForm.paymentMethod,
-        createdBy: recordForm.collectedBy || "Admin",
-        createdAt: new Date().toISOString()
-      };
-      localStorage.setItem(ledgerKey, JSON.stringify([auditEntry, ...existingLedger]));
-    } catch (err) {
-      console.error("Failed to write accounting audit ledger:", err);
-    }
+        sourceModule: "payments"
+      })
+    }).catch(() => {});
 
     setIsRecordDrawerOpen(false);
     setSelectedReceipt(receiptObj);
   };
 
-  // Delete Receipt
+  // Delete Receipt (payments are append-only in ledger)
   const handleDeleteReceipt = (id) => {
-    if (!window.confirm("Are you sure you want to delete this payment receipt?")) return;
-    const updated = localPayments.filter((p) => p.id !== id);
-    saveLocalPayments(updated);
+    setLocalPayments((prev) => prev.filter((p) => p.id !== id));
   };
 
   // Printable Receipt Sheet

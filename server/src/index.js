@@ -21,8 +21,14 @@ import { revenueSummaryRouter } from "./routes/revenueSummary.js";
 import { printOrdersRouter } from "./routes/printOrders.js";
 import masterDataRoutes from "./routes/masterData.js";
 import { googleDriveIntegrationRouter } from "./routes/googleDriveIntegration.js";
+import { rbacAdminRouter } from "./routes/rbacAdmin.js";
+import { customersRouter } from "./routes/customers.js";
+import { paymentsRouter } from "./routes/payments.js";
+import { stockMovementsRouter } from "./routes/stockMovements.js";
+import { accountingLedgerRouter } from "./routes/accountingLedger.js";
 import { readDb, writeDb, initDb, pendingWrites, consumeLegacyPasswordMigration } from "./data/store.js";
-import { requireAuthenticated } from "./middleware/rbac.js";
+import { authorize, requireAuthenticated } from "./middleware/rbac.js";
+import { recordAudit } from "./services/auditLog.js";
 
 const app = express();
 const port = process.env.PORT || 4000;
@@ -123,8 +129,13 @@ app.use(async (req, res, next) => {
   }
 });
 
-// Everything under /api needs a valid signed session token, except sign-in, sign-up, and OAuth callbacks (verified by HMAC state).
-const PUBLIC_API_PATHS = new Set(["/api/auth/login", "/api/auth/register", "/api/integrations/google-drive/callback"]);
+// Everything under /api needs a valid signed session token, except sign-in, sign-up, OAuth callbacks, and CRON_SECRET-guarded cron.
+const PUBLIC_API_PATHS = new Set([
+  "/api/auth/login",
+  "/api/auth/register",
+  "/api/integrations/google-drive/callback",
+  "/api/cron/purge-recycle-bin"
+]);
 app.use("/api", (req, res, next) => {
   if (PUBLIC_API_PATHS.has(req.originalUrl.split("?")[0])) {
     return next();
@@ -151,39 +162,46 @@ app.use("/api/revenue-summary", revenueSummaryRouter);
 app.use("/api/print-orders", printOrdersRouter);
 app.use("/api/master-data", masterDataRoutes);
 app.use("/api/integrations/google-drive", googleDriveIntegrationRouter);
+app.use("/api/rbac", rbacAdminRouter);
+app.use("/api/customers", customersRouter);
+app.use("/api/payments", paymentsRouter);
+app.use("/api/stock-movements", stockMovementsRouter);
+app.use("/api/accounting-ledger", accountingLedgerRouter);
 
-// Auto-cleanup function - runs every 24 hours
-async function runAutoCleanup() {
-  try {
-    await initDb(true);
-  } catch (err) {
-    console.error("[Auto Cleanup] skipped, database not available:", err.message);
-    return;
+// Auto-cleanup function - uses configured retentionDays (default 10)
+async function runAutoCleanup({ alreadyInitialized = false, actor = null } = {}) {
+  if (!alreadyInitialized) {
+    try {
+      await initDb(true);
+    } catch (err) {
+      console.error("[Auto Cleanup] skipped, database not available:", err.message);
+      return { purgedCount: 0, retentionDays: 10 };
+    }
   }
-  const COLLECTIONS = ["inventory", "finance", "billing", "projects", "tasks", "investments", "notes", "attendanceLogs", "doubtClearance", "complaints"];
-  const TEN_DAYS_MS = 10 * 24 * 60 * 60 * 1000;
-
+  const COLLECTIONS = ["inventory", "finance", "billing", "projects", "tasks", "investments", "notes", "attendanceLogs", "doubtClearance", "complaints", "customers"];
   const db = readDb();
+  const retentionDays = Math.max(1, Number(db.systemSettings?.recycleBinRetentionDays) || 10);
+  const retentionMs = retentionDays * 24 * 60 * 60 * 1000;
+
   let totalCleaned = 0;
 
   for (const collection of COLLECTIONS) {
     if (!Array.isArray(db[collection])) continue;
 
-    const initialLength = db[collection].length;
     db[collection] = db[collection].filter((entry) => {
       if (entry.isDeleted === true && entry.deletedAt) {
         const deletedTime = new Date(entry.deletedAt).getTime();
-        const now = new Date().getTime();
-        if (now - deletedTime > TEN_DAYS_MS) {
+        const now = Date.now();
+        if (now - deletedTime > retentionMs) {
           totalCleaned++;
-          
+
           if (collection === "staff") {
             const userIndex = db.users.findIndex(u => String(u.email).toLowerCase() === String(entry.email).toLowerCase());
             if (userIndex !== -1) {
               db.users.splice(userIndex, 1);
             }
           }
-          
+
           return false; // Remove permanently
         }
       }
@@ -192,10 +210,35 @@ async function runAutoCleanup() {
   }
 
   if (totalCleaned > 0) {
+    recordAudit(db, {
+      actor,
+      moduleKey: "recycleBin",
+      action: "delete",
+      recordType: "recycle_bin_purge",
+      summary: `Purged ${totalCleaned} expired records older than ${retentionDays} days`
+    });
     writeDb(db);
     console.log(`[Auto Cleanup] Permanently deleted ${totalCleaned} expired items from recycle bin`);
   }
+
+  return { purgedCount: totalCleaned, retentionDays };
 }
+
+// Vercel Cron / manual Admin purge endpoint for expired recycle bin items
+app.post("/api/cron/purge-recycle-bin", (req, res, next) => {
+  const cronSecret = String(process.env.CRON_SECRET || "").trim();
+  const authHeader = String(req.header("Authorization") || "");
+  if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+    return runAutoCleanup({ alreadyInitialized: true })
+      .then((result) => res.json(result))
+      .catch(next);
+  }
+  return authorize("admin")(req, res, () => {
+    runAutoCleanup({ alreadyInitialized: true, actor: req.user })
+      .then((result) => res.json(result))
+      .catch(next);
+  });
+});
 
 // Schedule cleanup every 24 hours
 setInterval(() => runAutoCleanup().catch((err) => console.error("[Auto Cleanup] failed:", err)), 24 * 60 * 60 * 1000).unref();

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { authFetch } from "./authFetch.js";
 import MasterDataWorkspace from "./MasterDataWorkspace";
 import CompanyProfileWorkspace from "./CompanyProfileWorkspace";
+import UserRolePermissionsWorkspace from "./settings/UserRolePermissionsWorkspace";
+import SystemPreferencesWorkspace from "./settings/SystemPreferencesWorkspace";
 
 export default function SettingsWorkspace({
   inventory = [],
@@ -29,6 +31,115 @@ export default function SettingsWorkspace({
     }
     return `❌ Google Drive connection did not finish (${driveOAuthNotice.reason || "cancelled"}).`;
   });
+
+  const [browserScan, setBrowserScan] = useState({ customers: 0, payments: 0, stock: 0, ledger: 0 });
+  const [migratingBrowser, setMigratingBrowser] = useState(false);
+  const [migrationMessage, setMigrationMessage] = useState("");
+
+  const scanBrowserLocalData = () => {
+    try {
+      let customers = 0;
+      let payments = 0;
+      let stock = 0;
+      let ledger = 0;
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i) || "";
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        let parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          continue;
+        }
+        if (!Array.isArray(parsed)) continue;
+        if (key.startsWith("erp_customer_store_")) customers += parsed.length;
+        else if (key.startsWith("erp_payment_store_")) payments += parsed.length;
+        else if (key === "erp_inventory_stock_logs" || key.startsWith("erp_stock_history_")) stock += parsed.length;
+        else if (key.startsWith("erp_accounting_ledger_")) ledger += parsed.length;
+      }
+      setBrowserScan({ customers, payments, stock, ledger });
+    } catch {
+      // Ignore storage access errors
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "backup") {
+      scanBrowserLocalData();
+    }
+  }, [activeTab]);
+
+  const handleMigrateBrowserData = async () => {
+    setMigratingBrowser(true);
+    setMigrationMessage("");
+    try {
+      const defaultCompanyId = selectedCompanyInfo?.id || 1;
+      let importedCustomers = 0;
+      let importedPayments = 0;
+      let importedStock = 0;
+      let importedLedger = 0;
+
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i) || "";
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        let parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          continue;
+        }
+        if (!Array.isArray(parsed) || parsed.length === 0) continue;
+
+        if (key.startsWith("erp_customer_store_")) {
+          const suffix = key.replace("erp_customer_store_", "");
+          const companyId = Number(suffix) || defaultCompanyId;
+          const res = await authFetch(`${API_URL}/customers/import-browser`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ companyId, customers: parsed })
+          });
+          if (res.ok) importedCustomers += (await res.json()).importedCount || 0;
+        } else if (key.startsWith("erp_payment_store_")) {
+          const suffix = key.replace("erp_payment_store_", "");
+          const companyId = Number(suffix) || defaultCompanyId;
+          const res = await authFetch(`${API_URL}/payments/import-browser`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ companyId, payments: parsed })
+          });
+          if (res.ok) importedPayments += (await res.json()).importedCount || 0;
+        } else if (key === "erp_inventory_stock_logs" || key.startsWith("erp_stock_history_")) {
+          const suffix = key.startsWith("erp_stock_history_") ? key.replace("erp_stock_history_", "") : "";
+          const companyId = Number(suffix) || defaultCompanyId;
+          const res = await authFetch(`${API_URL}/stock-movements/import-browser`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ companyId, movements: parsed })
+          });
+          if (res.ok) importedStock += (await res.json()).importedCount || 0;
+        } else if (key.startsWith("erp_accounting_ledger_")) {
+          const suffix = key.replace("erp_accounting_ledger_", "");
+          const companyId = Number(suffix) || defaultCompanyId;
+          const res = await authFetch(`${API_URL}/accounting-ledger/import-browser`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ companyId, entries: parsed })
+          });
+          if (res.ok) importedLedger += (await res.json()).importedCount || 0;
+        }
+      }
+
+      setMigrationMessage(
+        `✅ Browser data synced to server: ${importedCustomers} customers, ${importedPayments} payments, ${importedStock} stock logs, ${importedLedger} ledger entries imported (duplicates skipped automatically).`
+      );
+    } catch (err) {
+      setMigrationMessage(`❌ Browser migration failed: ${err.message}`);
+    } finally {
+      setMigratingBrowser(false);
+    }
+  };
 
   const loadDriveStatus = async () => {
     if (!isAdmin && role !== "admin") return;
@@ -186,9 +297,9 @@ export default function SettingsWorkspace({
   const navItems = [
     { id: "company", icon: "🏢", label: "Company Profile", tag: "Active" },
     { id: "master-data", icon: "🏷️", label: "Master Data", tag: "Active" },
-    { id: "users", icon: "👥", label: "User Management", tag: "Phase 4.3" },
+    { id: "users", icon: "👥", label: "Users & RBAC", tag: "Active" },
     { id: "backup", icon: "💾", label: "Backup & Restore", tag: "Active" },
-    { id: "preferences", icon: "⚙️", label: "System Preferences", tag: "Phase 4.5" }
+    { id: "preferences", icon: "⚙️", label: "System Preferences", tag: "Active" }
   ];
 
   return (
@@ -250,34 +361,8 @@ export default function SettingsWorkspace({
             <MasterDataWorkspace inventory={inventory} billing={billing} API_URL={API_URL} />
           )}
 
-          {/* TAB 3: User Management */}
-          {activeTab === "users" && (
-            <div className="settings-section-view">
-              <div className="section-title-wrap">
-                <span className="radar-kicker">RBAC & Access Control</span>
-                <h2>👥 User Management</h2>
-                <p className="section-sub">Manage ERP users, permissions and roles.</p>
-              </div>
-
-              <div className="settings-placeholder-card">
-                <div className="placeholder-badge">Phase 4.3 • Coming Soon</div>
-                <h3>Role-Based Access Control (RBAC)</h3>
-                <p>
-                  User Management will enable administrators to invite team members, assign granular module permissions, configure roles (Admin, Manager, Technician, Staff), and monitor system activity logs.
-                </p>
-
-                <div className="settings-preview-box">
-                  <h4>Upcoming Security & Access Features:</h4>
-                  <ul>
-                    <li>👥 <strong>User Account Directory & Invite Management</strong></li>
-                    <li>🛡️ <strong>Role Assignment</strong> (Super Admin, Manager, Technician, Staff)</li>
-                    <li>🔒 <strong>Module-Level Permissions</strong> (Accounting, Billing, Inventory, Projects)</li>
-                    <li>📜 <strong>User Audit Logs & Login Session Tracking</strong></li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          )}
+          {/* TAB 3: User Management & Dynamic RBAC */}
+          {activeTab === "users" && <UserRolePermissionsWorkspace API_URL={API_URL} />}
 
           {/* TAB 4: Backup & Restore (ACTIVE FUNCTIONAL TAB) */}
           {activeTab === "backup" && (
@@ -462,37 +547,44 @@ export default function SettingsWorkspace({
                   </form>
                 </div>
               </div>
-            </div>
-          )}
-
-          {/* TAB 5: System Preferences */}
-          {activeTab === "preferences" && (
-            <div className="settings-section-view">
-              <div className="section-title-wrap">
-                <span className="radar-kicker">System Configuration</span>
-                <h2>⚙️ System Preferences</h2>
-                <p className="section-sub">Future system-wide settings including theme, language, notifications and regional settings.</p>
-              </div>
-
-              <div className="settings-placeholder-card">
-                <div className="placeholder-badge">Phase 4.5 • Coming Soon</div>
-                <h3>System Preference Controls</h3>
-                <p>
-                  System Preferences will control global ERP behaviors, UI themes, localization, regional currency formatting, and automated notification channels.
-                </p>
-
-                <div className="settings-preview-box">
-                  <h4>Upcoming Preference Settings:</h4>
-                  <ul>
-                    <li>🎨 <strong>ERP UI Theme</strong> (Glassmorphism Dark / Premium Light / System Default)</li>
-                    <li>🌐 <strong>Language & Localization Settings</strong></li>
-                    <li>🔔 <strong>System & Low Stock Notification Rules</strong></li>
-                    <li>🌍 <strong>Regional Date, Timezone & Currency Formatting</strong></li>
-                  </ul>
+              <div className="drive-connect-card" style={{ marginTop: "20px" }}>
+                <div className="drive-connect-head">
+                  <div>
+                    <span className="radar-kicker">Phase A Data Migration (S8)</span>
+                    <h3>📲 Migrate This Browser&apos;s Saved Data to Server</h3>
+                    <p className="muted-copy">
+                      Imports older customers, payment receipts, stock logs, and ledger entries stored in this browser&apos;s localStorage onto the shared server database safely without duplicates.
+                    </p>
+                  </div>
+                </div>
+                <div className="drive-links-row" style={{ marginTop: "4px" }}>
+                  <span className="filter-btn">Customers found: {browserScan.customers}</span>
+                  <span className="filter-btn">Payments found: {browserScan.payments}</span>
+                  <span className="filter-btn">Stock logs found: {browserScan.stock}</span>
+                  <span className="filter-btn">Ledger entries found: {browserScan.ledger}</span>
+                </div>
+                {migrationMessage ? (
+                  <div className="drive-feedback-banner">{migrationMessage}</div>
+                ) : null}
+                <div className="drive-btn-row" style={{ marginTop: "4px" }}>
+                  <button
+                    type="button"
+                    className="save-row-btn"
+                    disabled={migratingBrowser}
+                    onClick={handleMigrateBrowserData}
+                  >
+                    {migratingBrowser ? "Migrating..." : "⬆️ Migrate Browser Data to Server"}
+                  </button>
+                  <button type="button" className="filter-btn" onClick={scanBrowserLocalData}>
+                    🔍 Rescan Browser
+                  </button>
                 </div>
               </div>
             </div>
           )}
+
+          {/* TAB 5: System Preferences */}
+          {activeTab === "preferences" && <SystemPreferencesWorkspace API_URL={API_URL} />}
         </div>
       </div>
     </div>

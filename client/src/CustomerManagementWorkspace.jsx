@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { API_URL, authFetch } from "./authFetch.js";
 
 function currency(n) {
   return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
@@ -7,53 +8,6 @@ function currency(n) {
 function getTodayString() {
   return new Date().toISOString().split("T")[0];
 }
-
-const DEFAULT_CUSTOMERS = [
-  {
-    id: "CUST-1001",
-    name: "Robotics Academy",
-    type: "Business",
-    companyName: "Robotics Academy India Pvt Ltd",
-    gstNumber: "27AAACR1234F1Z1",
-    phone: "+91 9876543210",
-    altPhone: "+91 9876543211",
-    email: "procurement@roboticsacademy.in",
-    website: "https://roboticsacademy.in",
-    address: "102 Innovation Park, Koramangala",
-    city: "Bangalore",
-    state: "Karnataka",
-    country: "India",
-    pinCode: "560034",
-    creditLimit: 100000,
-    openingBalance: 0,
-    paymentTerms: "Net 30",
-    status: "Active",
-    createdAt: "2026-07-01",
-    notes: "Key educational & lab training client."
-  },
-  {
-    id: "CUST-1002",
-    name: "TechLab Solutions",
-    type: "Wholesale",
-    companyName: "TechLab Solutions LLP",
-    gstNumber: "27AABCT9876P1Z3",
-    phone: "+91 9123456789",
-    altPhone: "",
-    email: "billing@techlab.co.in",
-    website: "https://techlab.co.in",
-    address: "405 Tech Tower, Andheri East",
-    city: "Mumbai",
-    state: "Maharashtra",
-    country: "India",
-    pinCode: "400069",
-    creditLimit: 75000,
-    openingBalance: 0,
-    paymentTerms: "Net 15",
-    status: "Active",
-    createdAt: "2026-07-15",
-    notes: "Regular 3D printing & component wholesaler."
-  }
-];
 
 export default function CustomerManagementWorkspace({
   billing = [],
@@ -68,33 +22,35 @@ export default function CustomerManagementWorkspace({
 
   const companyId = selectedCompanyInfo?.id || "default";
 
-  // Persistent Customer Store scoped by companyId
-  const [customerStore, setCustomerStore] = useState(() => {
-    try {
-      const saved = localStorage.getItem(`erp_customer_store_${companyId}`);
-      return saved ? JSON.parse(saved) : DEFAULT_CUSTOMERS;
-    } catch {
-      return DEFAULT_CUSTOMERS;
-    }
-  });
+  // Server-backed Customer Store scoped by companyId
+  const [customerStore, setCustomerStore] = useState([]);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(`erp_customer_store_${companyId}`);
-      setCustomerStore(saved ? JSON.parse(saved) : DEFAULT_CUSTOMERS);
-    } catch {
-      setCustomerStore(DEFAULT_CUSTOMERS);
-    }
-  }, [companyId]);
-
-  const saveCustomerStore = (newStore) => {
-    setCustomerStore(newStore);
-    try {
-      localStorage.setItem(`erp_customer_store_${companyId}`, JSON.stringify(newStore));
-    } catch (e) {
-      console.error(e);
-    }
-  };
+    let active = true;
+    const loadCustomers = async () => {
+      try {
+        const query = selectedCompanyInfo?.id ? `?companyId=${selectedCompanyInfo.id}` : "";
+        const res = await authFetch(`${API_URL}/customers${query}`);
+        if (res.ok && active) {
+          const rows = await res.json();
+          setCustomerStore(
+            rows.map((c) => ({
+              ...c,
+              type: c.customerType || c.type || "Retail",
+              status: c.status || "Active"
+            }))
+          );
+          return;
+        }
+      } catch {
+        // Fall through on offline/transient error
+      }
+    };
+    loadCustomers();
+    return () => {
+      active = false;
+    };
+  }, [companyId, selectedCompanyInfo?.id]);
 
   // Filters & State
   const [search, setSearch] = useState("");
@@ -230,34 +186,63 @@ export default function CustomerManagementWorkspace({
   };
 
   // Delete Customer
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     if (!window.confirm("Are you sure you want to delete this customer account?")) return;
-    const updated = customerStore.filter((c) => c.id !== id);
-    saveCustomerStore(updated);
+    try {
+      if (typeof id === "number" || /^\d+$/.test(String(id))) {
+        const res = await authFetch(`${API_URL}/customers/${id}`, { method: "DELETE" });
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          throw new Error(d.message || "Delete failed.");
+        }
+      }
+      setCustomerStore((prev) => prev.filter((c) => c.id !== id));
+    } catch (err) {
+      alert(err.message || "Could not delete customer.");
+    }
   };
 
   // Save Customer Form
-  const handleSaveForm = (e) => {
+  const handleSaveForm = async (e) => {
     e.preventDefault();
     if (!formData.name?.trim() || !formData.phone?.trim()) {
       alert("Please provide Customer Name and Phone Number.");
       return;
     }
 
-    if (formMode === "add") {
-      const newCustomer = {
-        id: `CUST-${Math.floor(1000 + Math.random() * 9000)}`,
-        ...formData,
-        name: formData.name.trim(),
-        createdAt: getTodayString()
-      };
-      saveCustomerStore([newCustomer, ...customerStore]);
-    } else {
-      const updated = customerStore.map((c) => (c.id === editingId ? { ...c, ...formData } : c));
-      saveCustomerStore(updated);
-    }
+    const payload = {
+      ...formData,
+      companyId: selectedCompanyInfo?.id || 1,
+      customerType: formData.type || formData.customerType || "Retail",
+      name: formData.name.trim()
+    };
 
-    setIsFormDrawerOpen(false);
+    try {
+      if (formMode === "add") {
+        const res = await authFetch(`${API_URL}/customers`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Could not create customer.");
+        setCustomerStore((prev) => [{ ...data, type: data.customerType || "Retail", status: "Active" }, ...prev]);
+      } else {
+        const res = await authFetch(`${API_URL}/customers/${editingId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || "Could not update customer.");
+        setCustomerStore((prev) =>
+          prev.map((c) => (c.id === editingId ? { ...c, ...data, type: data.customerType || c.type } : c))
+        );
+      }
+      setIsFormDrawerOpen(false);
+    } catch (err) {
+      alert(err.message || "Could not save customer.");
+    }
   };
 
   // Export Customers to CSV

@@ -4,6 +4,8 @@ import { authorize, isAccountDisabled } from "../middleware/rbac.js";
 import { hashPassword, verifyPassword, needsRehash, MIN_PASSWORD_LENGTH } from "../security/passwords.js";
 import { signSession } from "../security/session.js";
 import { clientIp, createLimiter } from "../security/rateLimit.js";
+import { getEffectivePermissions } from "../security/permissions.js";
+import { getRequestedCompanyId } from "../services/companyScope.js";
 
 export const authRouter = Router();
 
@@ -137,7 +139,18 @@ authRouter.post("/login", (req, res) => {
 
   res.json({
     token: signSession(user),
-    user: sanitizeUser(user)
+    user: sanitizeUser(user),
+    rbac: getEffectivePermissions(db, user, user.companyId)
+  });
+});
+
+authRouter.get("/me", authorize("investor"), (req, res) => {
+  const db = readDb();
+  const requestedCompanyId = getRequestedCompanyId(req);
+  const companyId = requestedCompanyId ?? req.user.companyId ?? null;
+  res.json({
+    user: sanitizeUser(req.user),
+    rbac: getEffectivePermissions(db, req.user, companyId)
   });
 });
 

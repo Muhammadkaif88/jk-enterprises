@@ -1,5 +1,7 @@
-import { readDb } from "../data/store.js";
+import { readDb, writeDb } from "../data/store.js";
 import { verifySession } from "../security/session.js";
+import { can } from "../security/permissions.js";
+import { recordAudit } from "../services/auditLog.js";
 
 export const roleLevels = {
   investor: 0.5,
@@ -115,6 +117,58 @@ export function authorize(minRole) {
     req.userRole = userRole;
     req.role = userRole;
     req.user = user;
+    next();
+  };
+}
+
+/**
+ * Dynamic RBAC route guard backed by can(db, user, moduleKey, action).
+ * Logs rejected attempts to immutable db.auditLogs.
+ */
+export function requirePermission(moduleKey, action) {
+  return (req, res, next) => {
+    let user;
+    try {
+      user = authenticate(req);
+    } catch (error) {
+      console.error("Authentication is not configured:", error.message);
+      return res.status(500).json({ message: "Server authentication is not configured." });
+    }
+
+    if (!user) {
+      return res.status(401).json(UNAUTHENTICATED);
+    }
+
+    const db = readDb();
+    const rawComp = req.header("x-company-id") || req.query?.companyId || req.body?.companyId || user.companyId || null;
+    const companyId = rawComp && rawComp !== "all" ? Number(rawComp) : (user.companyId ? Number(user.companyId) : null);
+    const decision = can(db, user, moduleKey, action, { companyId });
+
+    if (!decision.allowed) {
+      try {
+        recordAudit(db, {
+          req,
+          actor: user,
+          companyId,
+          moduleKey,
+          action: "access_denied",
+          recordType: moduleKey,
+          summary: `Denied ${action} on ${moduleKey} (${decision.reason})`
+        });
+        writeDb(db);
+      } catch {
+        // Do not mask the 403 response if audit persistence fails
+      }
+      return res.status(403).json({
+        message: `Access denied: you do not have permission to ${action} in ${moduleKey}.`,
+        reason: decision.reason
+      });
+    }
+
+    req.userRole = effectiveRole(user);
+    req.role = req.userRole;
+    req.user = user;
+    req.permissionScope = decision.scope;
     next();
   };
 }
