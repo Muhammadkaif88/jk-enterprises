@@ -7,6 +7,7 @@ import RevenueWorkspace from "./RevenueWorkspace";
 import ExecutiveDashboardWorkspace from "./ExecutiveDashboardWorkspace";
 import GlobalSearchModal from "./GlobalSearchModal";
 import NotificationCenterDrawer, { computeTaskAlerts } from "./NotificationCenterDrawer";
+import MonthlyAttendanceSummary from "./MonthlyAttendanceSummary";
 import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
 const API_URL = import.meta.env.VITE_API_URL ||
@@ -3881,6 +3882,12 @@ export default function App() {
                     </button>
                   </div>
                 </div>
+
+                <MonthlyAttendanceSummary
+                  selectedCompany={selectedCompany}
+                  canManagePeople={canManagePeople}
+                  refreshKey={staffTracking.attendance.length + (todayAttendanceRecord?.checkOut ? 1 : 0)}
+                />
 
                 <DataTable
                   columns={[

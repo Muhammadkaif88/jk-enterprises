@@ -22,6 +22,26 @@ function resolveRequestStaff(db, req) {
   });
 }
 
+function computeWorkedMinutes(record) {
+  if (record.status === "Leave") return 0;
+  const stored = Number(record.workedMinutes || 0);
+  if (stored > 0) return stored;
+  const checkInMinutes = parseIndiaTimeLabel(record.checkIn);
+  const checkOutMinutes = parseIndiaTimeLabel(record.checkOut);
+  if (checkInMinutes === null || checkOutMinutes === null) return 0;
+  return Math.max(0, checkOutMinutes - checkInMinutes);
+}
+
+function classifyDayApproval(record, workedMinutes) {
+  if (record.status === "Leave") return "Leave Approved";
+  if (record.dayApprovalStatus) return record.dayApprovalStatus;
+  if (!record.checkOut) return "Working Session Open";
+  if (workedMinutes >= 540) return "Full Day Approved";
+  if (workedMinutes >= 480) return "3/4 Day Approved";
+  if (workedMinutes >= 420) return "Half Day Approved";
+  return "Not Approved";
+}
+
 function applyAttendanceWorkSummary(record) {
   if (record.status === "Leave") {
     record.workedMinutes = 0;
@@ -43,16 +63,7 @@ function applyAttendanceWorkSummary(record) {
   const workedMinutes = Math.max(0, checkOutMinutes - checkInMinutes);
   record.workedMinutes = workedMinutes;
   record.workedDuration = formatWorkedDuration(workedMinutes);
-
-  if (workedMinutes >= 540) {
-    record.dayApprovalStatus = "Full Day Approved";
-  } else if (workedMinutes >= 480) {
-    record.dayApprovalStatus = "3/4 Day Approved";
-  } else if (workedMinutes >= 420) {
-    record.dayApprovalStatus = "Half Day Approved";
-  } else {
-    record.dayApprovalStatus = "Not Approved";
-  }
+  record.dayApprovalStatus = classifyDayApproval({ ...record, dayApprovalStatus: "" }, workedMinutes);
 
   return record;
 }
@@ -84,6 +95,117 @@ staffTrackingRouter.get("/attendance", authorize("technician"), (req, res) => {
   const db = readDb();
   const active = db.attendanceLogs.filter((entry) => !entry.isDeleted);
   res.json(scopeRecords(active, getRequestedCompanyId(req)));
+});
+
+staffTrackingRouter.get("/monthly-report", authorize("technician"), (req, res) => {
+  const db = readDb();
+  const [curYear, curMonth] = getIndiaDateKey().split("-").map(Number);
+  const month = Math.min(12, Math.max(1, Number(req.query.month) || curMonth));
+  const year = Math.min(2100, Math.max(2020, Number(req.query.year) || curYear));
+  const monthPrefix = `${year}-${String(month).padStart(2, "0")}-`;
+
+  const scopedCompanyId = getRequestedCompanyId(req);
+  const canViewAllStaff =
+    req.user?.role === "admin" ||
+    req.user?.role === "manager" ||
+    req.user?.staffCategory === "Accountant" ||
+    req.user?.staffCategory === "Account Staff";
+
+  const selfStaff = resolveRequestStaff(db, req);
+  const activeStaff = scopeRecords(
+    (db.staff || []).filter((entry) => !entry.isDeleted),
+    scopedCompanyId
+  ).filter((entry) => canViewAllStaff || (selfStaff && Number(entry.id) === Number(selfStaff.id)));
+
+  const activeLogs = scopeRecords(
+    (db.attendanceLogs || []).filter((entry) => !entry.isDeleted && String(entry.date || "").startsWith(monthPrefix)),
+    scopedCompanyId
+  ).filter((entry) => canViewAllStaff || (selfStaff && Number(entry.staffId) === Number(selfStaff.id)));
+
+  const rowMap = new Map();
+  const initRow = (base) => ({
+    staffId: Number(base.staffId || base.id),
+    staffName: base.staffName || base.fullName || "Unknown Staff",
+    companyId: base.companyId || null,
+    companyName: base.companyName || "",
+    role: base.role || "",
+    staffCategory: base.staffCategory || "",
+    daysPresent: 0,
+    leaveDays: 0,
+    fullDays: 0,
+    threeQuarterDays: 0,
+    halfDays: 0,
+    notApprovedDays: 0,
+    openSessions: 0,
+    payableUnits: 0,
+    totalWorkedMinutes: 0,
+    totalWorkedDuration: "0h 00m",
+    totalWorkedHours: 0,
+    averageDailyHours: 0
+  });
+
+  for (const member of activeStaff) {
+    rowMap.set(Number(member.id), initRow(member));
+  }
+
+  for (const log of activeLogs) {
+    const sid = Number(log.staffId || 0);
+    if (!sid) continue;
+    if (!rowMap.has(sid)) {
+      const staffMeta = (db.staff || []).find((s) => Number(s.id) === sid);
+      rowMap.set(sid, initRow({ ...(staffMeta || {}), staffId: sid, staffName: log.staffName || staffMeta?.fullName, companyId: log.companyId, companyName: log.companyName }));
+    }
+    const row = rowMap.get(sid);
+    if (log.status === "Leave") {
+      row.leaveDays += 1;
+      continue;
+    }
+
+    row.daysPresent += 1;
+    const mins = computeWorkedMinutes(log);
+    row.totalWorkedMinutes += mins;
+
+    const approval = classifyDayApproval(log, mins);
+    if (approval === "Full Day Approved") row.fullDays += 1;
+    else if (approval === "3/4 Day Approved") row.threeQuarterDays += 1;
+    else if (approval === "Half Day Approved") row.halfDays += 1;
+    else if (approval === "Working Session Open") row.openSessions += 1;
+    else row.notApprovedDays += 1;
+  }
+
+  const staffRows = Array.from(rowMap.values())
+    .map((row) => {
+      const payableUnits = Number((row.fullDays + row.threeQuarterDays * 0.75 + row.halfDays * 0.5).toFixed(2));
+      const totalWorkedHours = Number((row.totalWorkedMinutes / 60).toFixed(2));
+      const averageDailyHours = row.daysPresent > 0 ? Number((row.totalWorkedMinutes / 60 / row.daysPresent).toFixed(2)) : 0;
+      return {
+        ...row,
+        payableUnits,
+        totalWorkedDuration: formatWorkedDuration(row.totalWorkedMinutes),
+        totalWorkedHours,
+        averageDailyHours
+      };
+    })
+    .sort((a, b) => b.totalWorkedMinutes - a.totalWorkedMinutes || b.daysPresent - a.daysPresent);
+
+  const totalWorkedMinutes = staffRows.reduce((sum, r) => sum + r.totalWorkedMinutes, 0);
+  const totals = {
+    staffCount: staffRows.length,
+    totalDaysPresent: staffRows.reduce((sum, r) => sum + r.daysPresent, 0),
+    totalLeaveDays: staffRows.reduce((sum, r) => sum + r.leaveDays, 0),
+    totalWorkedMinutes,
+    totalWorkedDuration: formatWorkedDuration(totalWorkedMinutes),
+    totalWorkedHours: Number((totalWorkedMinutes / 60).toFixed(2)),
+    totalPayableUnits: Number(staffRows.reduce((sum, r) => sum + r.payableUnits, 0).toFixed(2))
+  };
+
+  res.json({
+    month,
+    year,
+    monthPrefix,
+    totals,
+    staffRows
+  });
 });
 
 staffTrackingRouter.post("/attendance", authorize("technician"), (req, res) => {
