@@ -74,18 +74,18 @@ export default function InvoiceSheetPreview({ bill, company }) {
 
       <div style={{ padding: "14px 28px 20px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "20px", marginBottom: "22px" }}>
-          <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", maxWidth: "56%" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "14px", maxWidth: "56%" }}>
             {customLogo ? (
               <img
                 src={customLogo}
                 alt={displayBrandName}
-                style={{ width: "96px", height: "76px", objectFit: "contain", flexShrink: 0 }}
+                style={{ width: "105px", height: "83px", objectFit: "contain", flexShrink: 0 }}
               />
             ) : isEdukkit ? (
               <img
                 src={EDUKKIT_LOGO_DATA_URL}
                 alt="edukkit"
-                style={{ width: "96px", height: "76px", objectFit: "contain", flexShrink: 0 }}
+                style={{ width: "105px", height: "83px", objectFit: "contain", flexShrink: 0 }}
               />
             ) : (
               <svg viewBox="0 0 96 96" style={{ width: "60px", height: "60px", flexShrink: 0 }}>

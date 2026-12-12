@@ -242,16 +242,16 @@ export function buildInvoiceHtml(bill, company) {
     }
     .brand-block {
       display: flex;
-      align-items: flex-start;
-      gap: 4.5mm;
-      max-width: 55%;
+      align-items: center;
+      gap: 5mm;
+      max-width: 56%;
     }
     .brand-logo-svg, .brand-logo-img {
-      width: 34mm;
-      height: 27mm;
+      width: 37mm;
+      height: 29mm;
       object-fit: contain;
       flex-shrink: 0;
-      margin-top: 0.5mm;
+      margin-top: 0;
     }
     .brand-text h1 {
       margin: 0 0 1.6mm 0;
