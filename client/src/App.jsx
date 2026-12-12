@@ -2725,6 +2725,7 @@ export default function App() {
                 const formData = new FormData(event.target);
                 const data = {
                   projectName: formData.get("projectName"),
+                  googleDriveUrl: String(formData.get("googleDriveUrl") || "").trim(),
                   projectDetails: formData.get("projectDetails"),
                   projectCode: formData.get("projectCode"),
                   usedComponents: parseList(formData.get("usedComponents")),
@@ -2741,6 +2742,15 @@ export default function App() {
               <div className="project-form-section">
                 <p className="kicker">Project Name</p>
                 <input name="projectName" placeholder="Project name" required />
+                <p className="kicker" style={{ marginTop: "8px" }}>Google Drive Folder / File Link (Optional)</p>
+                <input
+                  name="googleDriveUrl"
+                  type="url"
+                  placeholder="https://drive.google.com/drive/folders/..."
+                />
+                <small style={{ color: "var(--muted)", fontSize: "12px" }}>
+                  Direct uploads save to Cloudflare R2; paste a Google Drive link for large project folders/videos.
+                </small>
               </div>
 
               <div className="project-form-section">
@@ -2833,7 +2843,24 @@ export default function App() {
                 ...(showCompanyColumn ? [{ key: "companyName", label: "Company", editable: false }] : []),
                 { key: "projectName", label: "Project" },
                 { key: "usedComponentsText", label: "Used Components", editable: false },
-                { key: "fileCount", label: "Files", editable: false }
+                { key: "fileCount", label: "R2 Files", editable: false },
+                {
+                  key: "googleDriveUrl",
+                  label: "Google Drive",
+                  render: (row) =>
+                    row.googleDriveUrl && /^https?:\/\//i.test(row.googleDriveUrl) ? (
+                      <a
+                        href={row.googleDriveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="component-name-link"
+                      >
+                        📁 Open Drive ↗
+                      </a>
+                    ) : (
+                      <span style={{ color: "var(--muted)" }}>—</span>
+                    )
+                }
               ]}
               rows={filteredProjectRows}
               canEdit={role !== "technician"} canDelete={isAdmin}
@@ -2862,9 +2889,24 @@ export default function App() {
                       <p>{project.usedComponentsText || "No component detail added yet."}</p>
                     </div>
                     <div className="project-block">
-                      <strong>Files</strong>
+                      <strong>Files (Cloudflare R2)</strong>
                       <p>{project.fileCount} attachment(s)</p>
                     </div>
+                    {project.googleDriveUrl && /^https?:\/\//i.test(project.googleDriveUrl) ? (
+                      <div className="project-block">
+                        <strong>Google Drive</strong>
+                        <p>
+                          <a
+                            href={project.googleDriveUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="component-name-link"
+                          >
+                            📁 Open Drive Folder ↗
+                          </a>
+                        </p>
+                      </div>
+                    ) : null}
                     <div className="project-block">
                       <strong>Saved On</strong>
                       <p>{new Date(project.createdAt).toLocaleDateString("en-IN")}</p>
@@ -2935,7 +2977,7 @@ export default function App() {
                 </div>
 
                 <div className="project-document-section">
-                  <strong>Project Files</strong>
+                  <strong>Project Files (Cloudflare R2)</strong>
                   {selectedProject.projectFiles?.length ? (
                     <div className="project-file-list">
                       {selectedProject.projectFiles.map((file, index) => (
@@ -2946,6 +2988,25 @@ export default function App() {
                     </div>
                   ) : (
                     <p>No extra files uploaded.</p>
+                  )}
+                </div>
+
+                <div className="project-document-section">
+                  <strong>Google Drive Folder / Link</strong>
+                  {selectedProject.googleDriveUrl && /^https?:\/\//i.test(selectedProject.googleDriveUrl) ? (
+                    <div style={{ marginTop: "6px" }}>
+                      <a
+                        href={selectedProject.googleDriveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-secondary"
+                        style={{ textDecoration: "none" }}
+                      >
+                        📁 Open Google Drive Folder ↗
+                      </a>
+                    </div>
+                  ) : (
+                    <p>No Google Drive link attached.</p>
                   )}
                 </div>
               </article>

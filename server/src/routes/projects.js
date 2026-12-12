@@ -5,6 +5,13 @@ import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services
 
 export const projectsRouter = Router();
 
+function sanitizeDriveUrl(value) {
+  const trimmed = String(value || "").trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return "";
+}
+
 projectsRouter.get("/", authorize("technician"), (req, res) => {
   const db = readDb();
   const active = db.projects.filter((entry) => !entry.isDeleted);
@@ -37,6 +44,7 @@ projectsRouter.post("/", authorize("technician"), (req, res) => {
     firmwareLink: req.body.firmwareLink || "",
     circuitDiagramLink: req.body.circuitDiagramLink || "",
     codeLink: req.body.codeLink || "",
+    googleDriveUrl: sanitizeDriveUrl(req.body.googleDriveUrl),
     componentNotes: req.body.componentNotes || "",
     projectDetails: req.body.projectDetails || "",
     projectCode: req.body.projectCode || "",
@@ -81,6 +89,7 @@ projectsRouter.put("/:id", authorize("technician"), (req, res) => {
     firmwareLink: req.body.firmwareLink ?? project.firmwareLink,
     circuitDiagramLink: req.body.circuitDiagramLink ?? project.circuitDiagramLink,
     codeLink: req.body.codeLink ?? project.codeLink,
+    googleDriveUrl: req.body.googleDriveUrl !== undefined ? sanitizeDriveUrl(req.body.googleDriveUrl) : (project.googleDriveUrl || ""),
     componentNotes: req.body.componentNotes ?? project.componentNotes,
     projectDetails: req.body.projectDetails ?? project.projectDetails,
     projectCode: req.body.projectCode ?? project.projectCode,

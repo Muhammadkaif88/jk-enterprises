@@ -224,6 +224,7 @@ function normalizeProject(project) {
     componentNotes: "",
     projectDetails: "",
     projectCode: "",
+    googleDriveUrl: "",
     usedComponents: [],
     circuitAttachments: [],
     projectFiles: [],
