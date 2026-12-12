@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect } from "react";
+import { authFetch } from "./authFetch.js";
 
 export default function MasterDataWorkspace({ inventory = [], billing = [], API_URL = "/api" }) {
   const [activeTab, setActiveTab] = useState("categories"); // 'categories' | 'suppliers' | 'units' | 'brands' | 'locations' | 'paymentMethods'
@@ -11,7 +12,7 @@ export default function MasterDataWorkspace({ inventory = [], billing = [], API_
   useEffect(() => {
     const fetchMasterData = async () => {
       try {
-        const response = await fetch(`${API_URL}/master-data`);
+        const response = await authFetch(`${API_URL}/master-data`);
         if (response.ok) {
           const data = await response.json();
           setMasterStore(data);
@@ -36,7 +37,7 @@ export default function MasterDataWorkspace({ inventory = [], billing = [], API_
     // Optimistic UI update
     setMasterStore(newStore);
     try {
-      const response = await fetch(`${API_URL}/master-data`, {
+      const response = await authFetch(`${API_URL}/master-data`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newStore)

@@ -1,15 +1,21 @@
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { EventEmitter } from "node:events";
 import { createClient } from "@supabase/supabase-js";
+import { hashPassword, isHashed } from "../security/passwords.js";
 import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
 
 export const dbEventEmitter = new EventEmitter();
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 const projectRoot = path.resolve(moduleDir, "../../..");
-const dataDir = process.env.VERCEL ? "/tmp" : path.join(projectRoot, ".erms-data");
+const dataDir = process.env.ERMS_DATA_DIR
+  ? path.resolve(process.env.ERMS_DATA_DIR)
+  : process.env.VERCEL
+    ? "/tmp"
+    : path.join(projectRoot, ".erms-data");
 const dbPath = path.join(dataDir, "db.json");
 const backupDbPath = path.join(dataDir, "db.backup.json");
 const legacyDbPaths = [
@@ -17,10 +23,34 @@ const legacyDbPaths = [
   path.join(projectRoot, "src/data/db.json")
 ];
 
+// The seed admin account is only created when the database is empty. Its password is taken from
+// ADMIN_INITIAL_PASSWORD, or generated randomly and printed once in the server log.
+const initialAdminPasswordFromEnv = Boolean(process.env.ADMIN_INITIAL_PASSWORD);
+const initialAdminPassword = process.env.ADMIN_INITIAL_PASSWORD || crypto.randomBytes(9).toString("base64url");
+function announceSeedAdmin() {
+  if (!initialAdminPasswordFromEnv) {
+    console.warn(
+      `[seed] Created initial admin owner@jkcompy.local with temporary password: ${initialAdminPassword} (change it after first login)`
+    );
+  }
+}
+
+// One-time migration: accounts created before password hashing existed stored the password as plain
+// text. On load they are converted to salted hashes, and index.js saves the result right away so no
+// plain-text password stays in the database after the first request. Empty passwords are skipped
+// (hashing "" would make an empty password valid).
+let legacyPasswordsPending = false;
+
+export function consumeLegacyPasswordMigration() {
+  const pending = legacyPasswordsPending;
+  legacyPasswordsPending = false;
+  return pending;
+}
+
 // Initialize Supabase Client
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-const supabase = (supabaseUrl && supabaseServiceRoleKey)
+let supabase = (supabaseUrl && supabaseServiceRoleKey)
   ? createClient(supabaseUrl, supabaseServiceRoleKey, {
       auth: { persistSession: false }
     })
@@ -44,13 +74,13 @@ const seedData = {
       id: 1,
       name: "Edukkit",
       code: "edukkit",
-      address: "Raihsoft Technologies, 1st Floor Pandikkad, Malappuram, Kerala 676521, India",
-      phone: "+91 90370 65029",
+      address: "Malappuram, Kerala, India",
+      phone: "",
       email: "edukkitofficial@gmail.com",
-      bankName: "Kotak811 Bank",
-      accountNumber: "7049752112",
-      ifsc: "KKBK0009308",
-      upiId: "8075100930@kotak811",
+      bankName: "",
+      accountNumber: "",
+      ifsc: "",
+      upiId: "",
       totalValuation: 10000000
     },
     {
@@ -58,38 +88,25 @@ const seedData = {
       name: "3D.Objex",
       code: "3d-objex",
       address: "Prototype Service Studio, Malappuram, Kerala",
-      phone: "+91 80751 00930",
+      phone: "",
       email: "sales@3dobjex.local",
-      bankName: "Kotak811 Bank",
-      accountNumber: "7049752112",
-      ifsc: "KKBK0009308",
-      upiId: "8075100930@kotak811",
+      bankName: "",
+      accountNumber: "",
+      ifsc: "",
+      upiId: "",
       totalValuation: 5000000
-    },
-    {
-      id: 3,
-      name: "Qisa Cafe",
-      code: "qisa-cafe",
-      address: "Qisa Cafe, Malappuram, Kerala",
-      phone: "+91 80751 00930",
-      email: "hello@qisacafe.local",
-      bankName: "Kotak811 Bank",
-      accountNumber: "7049752112",
-      ifsc: "KKBK0009308",
-      upiId: "8075100930@kotak811",
-      totalValuation: 2000000
     },
     {
       id: 4,
       name: "MalluTechneer",
       code: "mallutechneer",
       address: "Malappuram, Kerala",
-      phone: "+91 80751 00930",
+      phone: "",
       email: "hello@mallutechneer.local",
-      bankName: "Kotak811 Bank",
-      accountNumber: "7049752112",
-      ifsc: "KKBK0009308",
-      upiId: "8075100930@kotak811",
+      bankName: "",
+      accountNumber: "",
+      ifsc: "",
+      upiId: "",
       totalValuation: 1000000
     }
   ],
@@ -123,7 +140,7 @@ const seedData = {
     {
       id: 1,
       email: "owner@jkcompy.local",
-      password: "admin",
+      password: hashPassword(initialAdminPassword),
       role: "admin",
       fullName: "Muhammed Kaif",
       companyId: 1,
@@ -176,6 +193,7 @@ const seedData = {
 };
 
 let currentCompanies = seedData.companies;
+let seededCompanyIdsOut = [];
 
 function getCompanyMeta(companyId) {
   return currentCompanies.find((entry) => entry.id === Number(companyId)) || currentCompanies[0];
@@ -206,6 +224,10 @@ function normalizeProject(project) {
     componentNotes: "",
     projectDetails: "",
     projectCode: "",
+    googleDriveUrl: "",
+    driveFolderId: "",
+    driveSyncedAt: "",
+    driveSyncError: "",
     usedComponents: [],
     circuitAttachments: [],
     projectFiles: [],
@@ -239,8 +261,24 @@ function normalizeTask(task) {
     secondaryAssigneeId: 0,
     secondaryAssigneeName: "",
     assigneeNames: "",
+    assignedBy: "",
+    checklist: [],
     ...task
   });
+
+  const checklist = Array.isArray(normalizedTask.checklist)
+    ? normalizedTask.checklist
+        .map((item, idx) => {
+          const text = String(item?.text ?? item ?? "").trim();
+          if (!text) return null;
+          return {
+            id: String(item?.id || `step-${idx + 1}`),
+            text,
+            done: Boolean(item?.done)
+          };
+        })
+        .filter(Boolean)
+    : [];
 
   return {
     ...normalizedTask,
@@ -248,7 +286,8 @@ function normalizeTask(task) {
     secondaryAssigneeName: normalizedTask.secondaryAssigneeName || "",
     assigneeNames:
       normalizedTask.assigneeNames ||
-      [normalizedTask.assigneeName, normalizedTask.secondaryAssigneeName].filter(Boolean).join(", ")
+      [normalizedTask.assigneeName, normalizedTask.secondaryAssigneeName].filter(Boolean).join(", "),
+    checklist
   };
 }
 
@@ -363,7 +402,8 @@ function normalizeUser(user) {
       baseUser.secondaryCompanyId && currentCompanies.some((entry) => entry.id === Number(baseUser.secondaryCompanyId))
         ? getCompanyMeta(baseUser.secondaryCompanyId).name
         : baseUser.secondaryCompanyName || "",
-    approvalStatus: normalizedUser.approvalStatus || "approved"
+    approvalStatus: normalizedUser.approvalStatus || "approved",
+    canAssignTasks: Boolean(normalizedUser.canAssignTasks)
   };
 }
 
@@ -420,14 +460,18 @@ function normalizeAttendanceLog(entry) {
 
 function normalizeDb(data) {
   const storedCompanies = data.companies || seedData.companies;
-  // Merge: ensure every seed company exists in DB (add new ones, keep existing)
-  const existingIds = new Set(storedCompanies.map((c) => c.id));
+  // Seed companies are merged in only ONCE per company id (tracked in seededCompanyIds),
+  // so a company the admin deletes later never comes back after a restart.
+  const alreadySeeded = new Set(data.seededCompanyIds || storedCompanies.map((c) => c.id));
   const merged = [...storedCompanies];
+  const mergedIds = new Set(merged.map((c) => c.id));
   for (const seedCompany of seedData.companies) {
-    if (!existingIds.has(seedCompany.id)) {
+    if (!alreadySeeded.has(seedCompany.id) && !mergedIds.has(seedCompany.id)) {
       merged.push(seedCompany);
+      mergedIds.add(seedCompany.id);
     }
   }
+  seededCompanyIdsOut = [...new Set([...alreadySeeded, ...seedData.companies.map((c) => c.id)])];
   currentCompanies = merged;
 
   // Build initial staff list from stored data
@@ -436,6 +480,12 @@ function normalizeDb(data) {
 
   // Backfill: create staff profiles for approved users who have none
   const users = (data.users || seedData.users).map(normalizeUser);
+  for (const user of users) {
+    if (typeof user.password === "string" && user.password.length > 0 && !isHashed(user.password)) {
+      user.password = hashPassword(user.password);
+      legacyPasswordsPending = true;
+    }
+  }
   let maxStaffId = staffList.reduce((max, s) => Math.max(max, Number(s.id) || 0), 0);
   for (const user of users) {
     if (user.approvalStatus !== "approved") continue;
@@ -461,10 +511,12 @@ function normalizeDb(data) {
     );
   }
 
-  return {
+  const nextDb = {
     ...seedData,
     ...data,
     companies: currentCompanies.map(normalizeCompany),
+    seededCompanyIds: seededCompanyIdsOut,
+    lastCompanyId: Math.max(Number(data.lastCompanyId) || 0, ...currentCompanies.map((c) => Number(c.id) || 0)),
     staff: staffList,
     inventory: (data.inventory || seedData.inventory).map((entry) => withCompany(entry)),
     finance: (data.finance || seedData.finance).map((entry) => withCompany(entry)),
@@ -479,9 +531,42 @@ function normalizeDb(data) {
     investorTransactions: (data.investorTransactions || seedData.investorTransactions || []).map(normalizeInvestorTransaction),
     salaries: (data.salaries || seedData.salaries || []).map(normalizeSalary),
     users,
-    masterData: data.masterData || seedData.masterData
+    masterData: data.masterData || seedData.masterData,
+    customers: Array.isArray(data.customers) ? data.customers.map((c) => withCompany(c)) : [],
+    payments: Array.isArray(data.payments) ? data.payments.map((p) => withCompany(p)) : [],
+    stockMovements: Array.isArray(data.stockMovements) ? data.stockMovements.map((m) => withCompany(m)) : [],
+    accountingLedger: Array.isArray(data.accountingLedger) ? data.accountingLedger.map((l) => withCompany(l)) : [],
+    roles: Array.isArray(data.roles) ? data.roles : [],
+    rolePermissions: Array.isArray(data.rolePermissions) ? data.rolePermissions : [],
+    userRoles: Array.isArray(data.userRoles) ? data.userRoles : [],
+    userPermissionOverrides: Array.isArray(data.userPermissionOverrides) ? data.userPermissionOverrides : [],
+    companyModules: Array.isArray(data.companyModules) ? data.companyModules : [],
+    auditLogs: Array.isArray(data.auditLogs) ? data.auditLogs : [],
+    systemSettings: {
+      recycleBinRetentionDays: 10,
+      currency: "INR",
+      dateFormat: "DD/MM/YYYY",
+      invoicePrefix: "INV-",
+      quotationPrefix: "QTN-",
+      customerPrefix: "CUST-",
+      productPrefix: "PRD-",
+      timezone: "Asia/Kolkata",
+      ...(data.systemSettings || {})
+    },
+    backupHistory: Array.isArray(data.backupHistory) ? data.backupHistory : [],
+    integrations: {
+      googleDrive: data.integrations?.googleDrive
+        ? { ...data.integrations.googleDrive }
+        : null
+    }
   };
+  seedDefaultRbac(nextDb);
+  return nextDb;
 }
+
+import { sanitizeDbForExport } from "../security/sanitizeExport.js";
+import { seedDefaultRbac } from "../security/permissions.js";
+export { sanitizeDbForExport };
 
 function pickLatestExistingPath(paths) {
   return paths
@@ -517,6 +602,9 @@ function ensureDb() {
 
     persistDbSnapshot(dbPath, seedData);
     fs.copyFileSync(dbPath, backupDbPath);
+    if (!supabase) {
+      announceSeedAdmin();
+    }
   }
 }
 
@@ -614,9 +702,32 @@ async function saveDbToSupabase(data) {
   }
 }
 
+// True only when the in-memory state was really loaded from (or seeded into) Supabase.
+// Cloud writes are refused otherwise, so a failed read can never be "fixed" by overwriting
+// the real data with seed/local data.
+let loadedFromSupabase = false;
+
+function databaseUnavailable(cause) {
+  const error = new Error("Database temporarily unavailable");
+  error.code = "DB_UNAVAILABLE";
+  error.cause = cause;
+  // A previously loaded real snapshot may still be used for read-only requests.
+  error.stale = cachedDb && loadedFromSupabase ? cachedDb : null;
+  return error;
+}
+
+// Test hook: lets automated tests supply a fake Supabase client. Not used in production.
+export function __setSupabaseClientForTests(client) {
+  supabase = client;
+  cachedDb = null;
+  dbLastRead = 0;
+  loadedFromSupabase = false;
+  activeInitPromise = null;
+}
+
 export async function initDb(force = false) {
   const now = Date.now();
-  
+
   // If a fetch is already in progress and we are not forcing a refresh, await and return it
   if (activeInitPromise && !force) {
     return activeInitPromise;
@@ -647,6 +758,7 @@ export async function initDb(force = false) {
 
       if (error) {
         if (error.code === "PGRST116") {
+          // The row genuinely does not exist yet (first run): seed it.
           console.log("No existing database row found in Supabase. Seeding from local file...");
           ensureDb();
           const raw = fs.readFileSync(dbPath, "utf-8");
@@ -658,7 +770,9 @@ export async function initDb(force = false) {
             .upsert({ id: 1, data: localData });
 
           if (insertError) throw insertError;
+          announceSeedAdmin();
           cachedDb = localData;
+          loadedFromSupabase = true;
           dbLastRead = Date.now();
         } else {
           throw error;
@@ -666,10 +780,17 @@ export async function initDb(force = false) {
       } else {
         console.log("Successfully loaded database state from Supabase!");
         cachedDb = normalizeDb(data.data);
+        loadedFromSupabase = true;
         dbLastRead = Date.now();
       }
     } catch (err) {
-      console.error("Failed to load database from Supabase, falling back to local file:", err);
+      if (supabase) {
+        // Do NOT fall back to the local/seed file here (that is what used to risk overwriting
+        // the real data). Fail the request instead; read-only requests may use a stale snapshot.
+        console.error("Failed to load database from Supabase:", err);
+        dbLastRead = 0;
+        throw databaseUnavailable(err);
+      }
       ensureDb();
       const raw = fs.readFileSync(dbPath, "utf-8");
       cachedDb = normalizeDb(JSON.parse(raw));
@@ -685,6 +806,10 @@ export async function initDb(force = false) {
 
 export function readDb() {
   if (!cachedDb) {
+    if (supabase) {
+      // Never invent state from a local file when the real database is Supabase.
+      throw databaseUnavailable(new Error("Database state has not been loaded yet."));
+    }
     ensureDb();
     const raw = fs.readFileSync(dbPath, "utf-8");
     cachedDb = normalizeDb(JSON.parse(raw));
@@ -697,7 +822,12 @@ export let pendingWrites = [];
 
 export function writeDb(data) {
   try {
+    if (supabase && !loadedFromSupabase) {
+      throw databaseUnavailable(new Error("Refusing to write: state was not loaded from Supabase."));
+    }
+
     const normalizedData = normalizeDb(data);
+    legacyPasswordsPending = false; // this write saves the migrated passwords
     cachedDb = normalizedData;
     dbLastRead = Date.now();
     dbEventEmitter.emit("change");
@@ -732,19 +862,37 @@ export function writeDb(data) {
       }
     })();
 
-    pendingWrites.push(writePromise);
-    writePromise.finally(() => {
+    const settle = () => {
       const idx = pendingWrites.indexOf(writePromise);
       if (idx !== -1) {
         pendingWrites.splice(idx, 1);
       }
+    };
+    // Handle both outcomes here so a failed save can never become an unhandled rejection.
+    // (Callers that care - the response wrapper in index.js - await writePromise themselves.)
+    writePromise.then(settle, (error) => {
+      settle();
+      console.error("Database save failed:", error);
+      if (supabase) {
+        // The in-memory copy contains changes that were NOT saved: drop it and reload next time.
+        cachedDb = null;
+        dbLastRead = 0;
+      }
     });
+    pendingWrites.push(writePromise);
 
     return normalizedData;
   } catch (err) {
     console.error("Error writing database:", err);
     throw err;
   }
+}
+
+export async function flushDbWrites() {
+  if (pendingWrites.length === 0) {
+    return;
+  }
+  await Promise.allSettled([...pendingWrites]);
 }
 
 export function nextId(items) {

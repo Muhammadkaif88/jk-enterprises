@@ -3,17 +3,23 @@ import { authorize } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 import { syncAttendanceStatuses } from "../services/attendanceStatus.js";
+import { hashPassword, MIN_PASSWORD_LENGTH } from "../security/passwords.js";
 
 export const teamRouter = Router();
+
+function parseBool(value) {
+  return value === true || value === "true" || value === "yes" || value === "1" || value === 1;
+}
 
 function buildUserAccount(member, password) {
   return {
     fullName: member.fullName,
     email: member.email,
     phone: member.phone || "",
-    password,
+    password: hashPassword(password),
     role: member.role,
     staffCategory: member.staffCategory,
+    canAssignTasks: Boolean(member.canAssignTasks),
     companyId: member.companyId,
     companyName: member.companyName,
     secondaryCompanyId: member.secondaryCompanyId || null,
@@ -47,6 +53,9 @@ teamRouter.post("/", authorize("admin"), (req, res) => {
   if (!req.body.password) {
     return res.status(400).json({ message: "Add an employee password before creating the account." });
   }
+  if (String(req.body.password).length < MIN_PASSWORD_LENGTH) {
+    return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
+  }
   const member = {
     id: nextId(db.staff),
     companyId: company.id,
@@ -56,6 +65,7 @@ teamRouter.post("/", authorize("admin"), (req, res) => {
     phone: req.body.phone || "",
     role: req.body.role || "technician",
     staffCategory: req.body.staffCategory || "",
+    canAssignTasks: parseBool(req.body.canAssignTasks),
     secondaryCompanyId: secondaryCompany && secondaryCompany.id !== company.id ? secondaryCompany.id : null,
     secondaryCompanyName: secondaryCompany && secondaryCompany.id !== company.id ? secondaryCompany.name : "",
     expertise: req.body.expertise || "",
@@ -80,12 +90,45 @@ teamRouter.put("/:id", authorize("manager"), (req, res) => {
     return res.status(404).json({ message: "Staff member not found." });
   }
   const previousEmail = member.email;
+
+  // Privilege / identity / pay / access fields are admin-only. Managers may still submit them
+  // unchanged (the UI sends whole rows), but cannot change them, and cannot touch admin accounts.
+  if (req.role !== "admin") {
+    const linked = db.users.find((entry) => String(entry.email || "").toLowerCase() === String(previousEmail || "").toLowerCase());
+    if (linked?.role === "admin" || member.role === "admin") {
+      return res.status(403).json({ message: "Only an admin can edit an admin account." });
+    }
+    const differs = (incoming, current) => incoming !== undefined && String(incoming ?? "") !== String(current ?? "");
+    const restricted =
+      differs(req.body.role, member.role) ||
+      differs(req.body.staffCategory, member.staffCategory) ||
+      differs(req.body.email, member.email) ||
+      differs(req.body.secondaryCompanyId, member.secondaryCompanyId) ||
+      (req.body.canAssignTasks !== undefined && parseBool(req.body.canAssignTasks) !== Boolean(member.canAssignTasks)) ||
+      (req.body.dailyWage !== undefined && Number(req.body.dailyWage) !== Number(member.dailyWage || 0)) ||
+      (req.body.salary !== undefined && Number(req.body.salary) !== Number(member.dailyWage || 0)) ||
+      Boolean(req.body.password);
+    if (restricted) {
+      return res.status(403).json({
+        message: "Only an admin can change role, category, email, password, wage or company access."
+      });
+    }
+  }
+  if (req.body.password && String(req.body.password).length < MIN_PASSWORD_LENGTH) {
+    return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
+  }
+  if (req.body.role === "admin" && req.role !== "admin") {
+    return res.status(403).json({ message: "Only an admin can grant the admin role." });
+  }
+
   Object.assign(member, {
     fullName: req.body.fullName ?? member.fullName,
     email: req.body.email ?? member.email,
     phone: req.body.phone ?? member.phone,
     role: req.body.role ?? member.role,
     staffCategory: req.body.staffCategory ?? member.staffCategory,
+    canAssignTasks:
+      req.body.canAssignTasks !== undefined ? parseBool(req.body.canAssignTasks) : Boolean(member.canAssignTasks),
     secondaryCompanyId:
       req.body.secondaryCompanyId !== undefined
         ? secondaryCompany && secondaryCompany.id !== Number(member.companyId)
@@ -113,11 +156,12 @@ teamRouter.put("/:id", authorize("manager"), (req, res) => {
       phone: member.phone || linkedUser.phone || "",
       role: member.role,
       staffCategory: member.staffCategory,
+      canAssignTasks: Boolean(member.canAssignTasks),
       companyId: member.companyId,
       companyName: member.companyName,
       secondaryCompanyId: member.secondaryCompanyId || null,
       secondaryCompanyName: member.secondaryCompanyName || "",
-      ...(req.body.password ? { password: req.body.password } : {})
+      ...(req.body.password ? { password: hashPassword(req.body.password) } : {})
     });
   }
 
@@ -137,7 +181,7 @@ teamRouter.delete("/:id", authorize("admin"), (req, res) => {
   // Soft delete: mark as deleted instead of removing
   member.isDeleted = true;
   member.deletedAt = new Date().toISOString();
-  member.deletedBy = req.header("x-user-email") || "admin";
+  member.deletedBy = req.user?.email || "admin";
   
   writeDb(db);
   res.status(200).json({ message: "Staff member moved to recycle bin" });

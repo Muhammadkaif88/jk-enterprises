@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { API_URL, authFetch } from "./authFetch.js";
+import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
 function currency(n) {
   return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
@@ -17,34 +19,76 @@ function getFutureDate(days = 15) {
 export default function InvoiceBuilderWorkspace({
   inventory = [],
   billing = [],
+  companies = [],
   selectedCompanyInfo = null,
   handleAction,
   withSelectedCompany,
   onClose
 }) {
-  // Auto-generated Invoice Number
-  const [invoiceNumber] = useState(() => `INV-2026-${Math.floor(1000 + Math.random() * 9000)}`);
+  const activeCompanies = useMemo(
+    () => (companies || []).filter((c) => !c.isArchived),
+    [companies]
+  );
+  const [targetCompanyId, setTargetCompanyId] = useState(
+    () => selectedCompanyInfo?.id || activeCompanies[0]?.id || ""
+  );
+  const activeCompany = useMemo(
+    () =>
+      activeCompanies.find((c) => Number(c.id) === Number(targetCompanyId)) ||
+      selectedCompanyInfo ||
+      activeCompanies[0] ||
+      null,
+    [activeCompanies, targetCompanyId, selectedCompanyInfo]
+  );
+
+  // Preview number (server assigns exact sequential number like 2026041 on save)
+  const [invoiceNumber] = useState(() => {
+    const year = String(new Date().getFullYear());
+    const nums = billing
+      .map((entry) => Number(String(entry.invoiceNumber || "").replace(/\D/g, "")))
+      .filter((n) => Number.isFinite(n) && String(n).startsWith(year));
+    const max = nums.length ? Math.max(...nums) : Number(`${year}0000`);
+    return String(max + 1);
+  });
   const [invoiceDate, setInvoiceDate] = useState(getTodayString());
-  const [dueDate, setDueDate] = useState(getFutureDate(15));
+  const [dueDate, setDueDate] = useState(getTodayString());
   const [billType, setBillType] = useState("Tax Invoice");
   const [salesPerson, setSalesPerson] = useState("Primary Admin");
+  const [saving, setSaving] = useState(false);
 
   // Customer Selection State
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [isQuickCustomerOpen, setIsQuickCustomerOpen] = useState(false);
   const [quickCustomerForm, setQuickCustomerForm] = useState({ name: "", phone: "", address: "" });
 
+  // Server-backed customers for this company
+  const [serverCustomers, setServerCustomers] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadServerCustomers = async () => {
+      try {
+        const q = activeCompany?.id ? `?companyId=${activeCompany.id}` : "";
+        const res = await authFetch(`${API_URL}/customers${q}`);
+        if (res.ok && active) {
+          setServerCustomers(await res.json());
+        }
+      } catch {
+        // Ignore transient network errors
+      }
+    };
+    loadServerCustomers();
+    return () => {
+      active = false;
+    };
+  }, [activeCompany?.id]);
+
   // Extract unique customers
   const customers = useMemo(() => {
     const map = new Map();
-    try {
-      const saved = localStorage.getItem(`erp_customer_store_${selectedCompanyInfo?.id || "default"}`);
-      if (saved) {
-        JSON.parse(saved).forEach((c) => map.set(c.name, c));
-      }
-    } catch (e) {
-      console.error(e);
-    }
+    serverCustomers.forEach((c) => {
+      if (c?.name) map.set(c.name, c);
+    });
 
     billing.forEach((b) => {
       if (b.customerName && !map.has(b.customerName)) {
@@ -58,7 +102,7 @@ export default function InvoiceBuilderWorkspace({
     });
 
     return Array.from(map.values());
-  }, [billing, selectedCompanyInfo]);
+  }, [serverCustomers, billing]);
 
   // Product Line Items State
   const [lineItems, setLineItems] = useState([
@@ -72,7 +116,7 @@ export default function InvoiceBuilderWorkspace({
       qty: 1,
       price: 0,
       discount: 0,
-      tax: 18
+      tax: 0
     }
   ]);
 
@@ -110,13 +154,18 @@ export default function InvoiceBuilderWorkspace({
       productName: `${item.partName} ${item.partValue ? `(${item.partValue})` : ""}`.trim(),
       sku: `SKU-${item.id}`,
       unit: "PCS",
-      availableStock: Number(item.initialQty || item.quantity || 50),
+      availableStock: Number(item.stockQty ?? item.initialQty ?? item.quantity ?? 0),
       qty: 1,
       price: Number(item.unitCost || 0),
       discount: 0,
-      tax: 18
+      tax: 0
     };
-    setLineItems((prev) => [...prev, newLine]);
+    setLineItems((prev) => {
+      if (prev.length === 1 && !prev[0].productName.trim() && Number(prev[0].price || 0) === 0) {
+        return [newLine];
+      }
+      return [...prev, newLine];
+    });
     setProductSearch("");
   };
 
@@ -134,7 +183,7 @@ export default function InvoiceBuilderWorkspace({
         qty: 1,
         price: 0,
         discount: 0,
-        tax: 18
+        tax: 0
       }
     ]);
   };
@@ -200,28 +249,18 @@ export default function InvoiceBuilderWorkspace({
     return calculatedItems.some((i) => i.isStockLow && i.inventoryId);
   }, [calculatedItems]);
 
-  // Submit Invoice
-  const handleSaveInvoice = (status = "Paid") => {
-    if (!selectedCustomer) {
-      alert("Please select a customer before saving the invoice.");
-      return;
-    }
-
-    if (!calculatedItems.length || !calculatedItems[0].productName) {
-      alert("Please add at least one valid product line item.");
-      return;
-    }
-
-    if (status !== "Draft" && hasStockDeficit) {
-      alert("⚠️ Cannot confirm invoice: Requested quantity for one or more items exceeds available stock. Please reduce quantity or Save as Draft.");
-      return;
-    }
-
-    const payload = {
+  const buildPayload = (status = "Paid") => {
+    const validItems = calculatedItems.filter((i) => String(i.productName || "").trim());
+    const effectivePaid =
+      status === "Paid" && Number(paidAmount || 0) === 0
+        ? grandTotal
+        : Number(paidAmount || 0);
+    const effectiveBalance = Math.max(0, grandTotal - effectivePaid);
+    const base = {
       invoiceNumber,
-      customerName: selectedCustomer.name,
-      customerPhone: selectedCustomer.phone || "",
-      customerAddress: selectedCustomer.address || "",
+      customerName: selectedCustomer?.name || "",
+      customerPhone: selectedCustomer?.phone || "",
+      customerAddress: selectedCustomer?.address || "",
       invoiceDate,
       dueDate,
       billType,
@@ -229,15 +268,15 @@ export default function InvoiceBuilderWorkspace({
       paymentMethod,
       status,
       subtotal,
-      discount: globalDiscount,
-      shipping: shippingCharge,
+      discount: Number(globalDiscount || 0),
+      shipping: Number(shippingCharge || 0),
       amount: grandTotal,
-      paidAmount: Number(paidAmount || 0),
-      balanceDue,
+      paidAmount: effectivePaid,
+      balanceDue: effectiveBalance,
       customerNotes,
       internalNotes,
       terms,
-      lineItems: calculatedItems.map((i) => ({
+      lineItems: validItems.map((i) => ({
         inventoryId: i.inventoryId ? Number(i.inventoryId) : null,
         description: i.productName,
         qty: i.qty,
@@ -248,88 +287,60 @@ export default function InvoiceBuilderWorkspace({
         total: i.lineTotal
       }))
     };
-
-    // Automatic Inventory Stock Reduction & Movement Logging
-    if (status !== "Draft") {
-      calculatedItems.forEach((item) => {
-        if (item.inventoryId) {
-          const invItem = inventory.find((i) => Number(i.id) === Number(item.inventoryId));
-          const currentStock = Number(invItem?.initialQty || invItem?.quantity || item.availableStock || 0);
-          const updatedStock = Math.max(0, currentStock - item.qty);
-
-          // 1. Update Inventory API
-          handleAction("PUT", `/inventory/${item.inventoryId}`, {
-            initialQty: updatedStock,
-            quantity: updatedStock
-          });
-
-          // 2. Log Stock Movement History
-          try {
-            const companyId = selectedCompanyInfo?.id || "default";
-            const historyKey = `erp_stock_history_${companyId}`;
-            const existingHistory = JSON.parse(localStorage.getItem(historyKey) || "[]");
-            const newLog = {
-              id: `LOG-${Date.now()}-${Math.random()}`,
-              type: "Sales",
-              date: invoiceDate,
-              invoiceNumber,
-              inventoryId: item.inventoryId,
-              productName: item.productName,
-              qty: item.qty,
-              prevQty: currentStock,
-              newQty: updatedStock,
-              createdBy: salesPerson
-            };
-            localStorage.setItem(historyKey, JSON.stringify([newLog, ...existingHistory]));
-          } catch (err) {
-            console.error("Failed to write stock history:", err);
-          }
-        }
-      });
+    const withCompany = withSelectedCompany ? withSelectedCompany(base) : base;
+    if (!withCompany.companyId && activeCompany?.id) {
+      withCompany.companyId = Number(activeCompany.id);
     }
-
-    handleAction("POST", "/billing", withSelectedCompany(payload));
-
-    // Automatic Accounting Income Entry & Audit Ledger Logging
-    if (status !== "Draft" && Number(paidAmount || grandTotal) > 0) {
-      const accPayload = {
-        date: invoiceDate,
-        description: `Invoice Sales #${invoiceNumber} (${selectedCustomer.name})`,
-        type: "Income",
-        category: "Sales Invoice",
-        amount: Number(paidAmount || grandTotal),
-        paymentMethod,
-        reference: invoiceNumber,
-        customerName: selectedCustomer.name
-      };
-      handleAction("POST", "/accounting", withSelectedCompany(accPayload));
-
-      try {
-        const companyId = selectedCompanyInfo?.id || "default";
-        const ledgerKey = `erp_accounting_ledger_${companyId}`;
-        const existingLedger = JSON.parse(localStorage.getItem(ledgerKey) || "[]");
-        const auditEntry = {
-          id: `ACC-INV-${Date.now()}`,
-          date: invoiceDate,
-          reference: invoiceNumber,
-          customerName: selectedCustomer.name,
-          description: `Invoice Sales Settlement #${invoiceNumber}`,
-          debit: Number(paidAmount || grandTotal),
-          credit: 0,
-          paymentMethod,
-          createdBy: salesPerson,
-          createdAt: new Date().toISOString()
-        };
-        localStorage.setItem(ledgerKey, JSON.stringify([auditEntry, ...existingLedger]));
-      } catch (err) {
-        console.error("Failed to write accounting audit ledger:", err);
-      }
-    }
-
-    if (onClose) onClose();
+    return withCompany;
   };
 
-  const handleQuickCustomerSave = (e) => {
+  const handlePreviewPdf = () => {
+    const draftBill = buildPayload("Paid");
+    const company = resolveCompanyForBill(draftBill, companies, activeCompany);
+    openInvoicePdf(draftBill, company);
+  };
+
+  // Submit Invoice
+  const handleSaveInvoice = async (status = "Paid", openPdfAfter = false) => {
+    if (!selectedCustomer) {
+      alert("Please select or quick-add a customer before saving the invoice.");
+      return;
+    }
+
+    const validItems = calculatedItems.filter((i) => String(i.productName || "").trim());
+    if (!validItems.length) {
+      alert("Please add at least one valid product line item.");
+      return;
+    }
+
+    if (status !== "Draft" && hasStockDeficit) {
+      alert("⚠️ Cannot confirm invoice: Requested quantity for one or more items exceeds available stock. Please reduce quantity or Save as Draft.");
+      return;
+    }
+
+    const payload = buildPayload(status);
+    if (!payload.companyId) {
+      alert("Please select a company before saving the invoice.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const savedBill = await handleAction("POST", "/billing", payload);
+      if (!savedBill) return;
+
+      if (openPdfAfter) {
+        const company = resolveCompanyForBill(savedBill, companies, activeCompany);
+        openInvoicePdf(savedBill, company);
+      }
+
+      if (onClose) onClose();
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleQuickCustomerSave = async (e) => {
     e.preventDefault();
     if (!quickCustomerForm.name.trim()) return;
     const newCust = {
@@ -338,7 +349,28 @@ export default function InvoiceBuilderWorkspace({
       address: quickCustomerForm.address.trim() || "N/A",
       outstandingDue: 0
     };
-    setSelectedCustomer(newCust);
+    try {
+      const res = await authFetch(`${API_URL}/customers`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyId: activeCompany?.id || selectedCompanyInfo?.id || 1,
+          name: newCust.name,
+          phone: quickCustomerForm.phone.trim(),
+          address: quickCustomerForm.address.trim(),
+          customerType: "Retail"
+        })
+      });
+      if (res.ok) {
+        const saved = await res.json();
+        setServerCustomers((prev) => [saved, ...prev]);
+        setSelectedCustomer(saved);
+      } else {
+        setSelectedCustomer(newCust);
+      }
+    } catch {
+      setSelectedCustomer(newCust);
+    }
     setIsQuickCustomerOpen(false);
     setQuickCustomerForm({ name: "", phone: "", address: "" });
   };
@@ -359,22 +391,25 @@ export default function InvoiceBuilderWorkspace({
         </div>
 
         <div className="inventory-action-group">
-          <button type="button" className="cancel-row-btn" onClick={onClose}>
+          <button type="button" className="cancel-row-btn" onClick={onClose} disabled={saving}>
             ✕ Cancel
           </button>
-          <button type="button" className="btn-secondary" onClick={() => handleSaveInvoice("Draft")}>
+          <button type="button" className="btn-secondary" onClick={handlePreviewPdf} disabled={saving}>
+            👁️ Preview PDF
+          </button>
+          <button type="button" className="btn-secondary" onClick={() => handleSaveInvoice("Draft", false)} disabled={saving}>
             💾 Save Draft
           </button>
-          <button type="button" className="btn-primary" onClick={() => handleSaveInvoice("Paid")}>
-            🚀 Save & Generate Invoice
+          <button type="button" className="btn-primary" onClick={() => handleSaveInvoice("Paid", true)} disabled={saving}>
+            {saving ? "Saving..." : "🚀 Save & Download PDF"}
           </button>
         </div>
       </div>
 
       {/* 2. Main 70% / 30% Two-Column Layout */}
       <div className="billing-dashboard-grid" style={{ alignItems: "flex-start" }}>
-        {/* LEFT COLUMN (70%) — INVOICE BUILDER */}
-        <div className="builder-left-col" style={{ flex: "0 0 68%", display: "flex", flexDirection: "column", gap: "16px" }}>
+        {/* LEFT COLUMN — INVOICE BUILDER */}
+        <div className="builder-left-col" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
           {/* SECTION 1: Invoice Information */}
           <div className="drawer-card-section" style={{ background: "#ffffff" }}>
             <div className="drawer-card-header">
@@ -383,6 +418,20 @@ export default function InvoiceBuilderWorkspace({
             </div>
 
             <div className="form-group-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+              {activeCompanies.length > 0 ? (
+                <div className="form-group">
+                  <label>Company *</label>
+                  <select
+                    value={targetCompanyId}
+                    onChange={(e) => setTargetCompanyId(Number(e.target.value))}
+                  >
+                    {activeCompanies.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+
               <div className="form-group">
                 <label>Invoice Number *</label>
                 <input value={invoiceNumber} disabled readOnly style={{ background: "#f8fafc", fontWeight: "700" }} />
@@ -505,7 +554,7 @@ export default function InvoiceBuilderWorkspace({
                     >
                       <div className="dropdown-item-info">
                         <strong>{p.partName} {p.partValue ? `(${p.partValue})` : ""}</strong>
-                        <small>{p.category || "General"} • Stock: {p.initialQty || p.quantity || 0} PCS</small>
+                        <small>{p.category || "General"} • Stock: {p.stockQty ?? p.initialQty ?? p.quantity ?? 0} PCS</small>
                       </div>
                       <strong className="dropdown-item-price">{currency(p.unitCost || 0)}</strong>
                     </button>
@@ -516,25 +565,25 @@ export default function InvoiceBuilderWorkspace({
 
             {/* Modern Line Items Table */}
             <div className="line-table-wrap">
-              <table className="master-data-table">
+              <table className="master-data-table invoice-line-table">
                 <thead>
                   <tr>
-                    <th style={{ width: "35px" }}>#</th>
-                    <th>Product / Item Description</th>
-                    <th style={{ width: "90px" }}>Stock</th>
-                    <th style={{ width: "70px" }}>Qty</th>
-                    <th style={{ width: "70px" }}>Unit</th>
-                    <th style={{ width: "95px" }}>Price (₹)</th>
-                    <th style={{ width: "70px" }}>Disc %</th>
-                    <th style={{ width: "70px" }}>Tax %</th>
-                    <th style={{ width: "100px" }}>Total</th>
-                    <th style={{ width: "70px", textAlign: "right" }}>Actions</th>
+                    <th style={{ width: "36px", textAlign: "center" }}>#</th>
+                    <th style={{ minWidth: "210px" }}>Product / Item Description</th>
+                    <th style={{ width: "80px", textAlign: "center" }}>Stock</th>
+                    <th style={{ width: "70px", textAlign: "right" }}>Qty</th>
+                    <th style={{ width: "84px" }}>Unit</th>
+                    <th style={{ width: "96px", textAlign: "right" }}>Price (₹)</th>
+                    <th style={{ width: "70px", textAlign: "right" }}>Disc %</th>
+                    <th style={{ width: "70px", textAlign: "right" }}>Tax %</th>
+                    <th style={{ width: "96px", textAlign: "right" }}>Total</th>
+                    <th style={{ width: "76px", textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {calculatedItems.map((item, idx) => (
                     <tr key={item.id}>
-                      <td>{idx + 1}</td>
+                      <td style={{ textAlign: "center" }}>{idx + 1}</td>
                       <td>
                         <input
                           type="text"
@@ -545,7 +594,7 @@ export default function InvoiceBuilderWorkspace({
                           required
                         />
                       </td>
-                      <td>
+                      <td style={{ textAlign: "center" }}>
                         <span className={`inv-badge ${item.isStockLow ? "badge-out" : "badge-ok"}`}>
                           {item.availableStock} PCS
                         </span>
@@ -603,7 +652,7 @@ export default function InvoiceBuilderWorkspace({
                           onChange={(e) => updateLineField(idx, "tax", Number(e.target.value))}
                         />
                       </td>
-                      <td>
+                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                         <strong>{currency(item.lineTotal)}</strong>
                       </td>
                       <td style={{ textAlign: "right" }}>
@@ -674,8 +723,8 @@ export default function InvoiceBuilderWorkspace({
           </div>
         </div>
 
-        {/* RIGHT COLUMN (30% STICKY PANEL) — INVOICE SUMMARY & PAYMENT */}
-        <div className="builder-right-sticky" style={{ flex: "0 0 30%", position: "sticky", top: "16px" }}>
+        {/* RIGHT COLUMN — INVOICE SUMMARY & PAYMENT */}
+        <div className="builder-right-sticky" style={{ position: "sticky", top: "16px" }}>
           <div className="drawer-card-section" style={{ background: "#ffffff", boxShadow: "var(--shadow-md)" }}>
             <div className="drawer-card-header">
               <span className="section-icon">💰</span>
@@ -694,7 +743,8 @@ export default function InvoiceBuilderWorkspace({
                 <input
                   type="number"
                   min="0"
-                  style={{ width: "90px", textAlign: "right", padding: "4px 8px" }}
+                  className="line-input"
+                  style={{ width: "100px" }}
                   value={globalDiscount}
                   onChange={(e) => setGlobalDiscount(Number(e.target.value))}
                 />
@@ -705,7 +755,8 @@ export default function InvoiceBuilderWorkspace({
                 <input
                   type="number"
                   min="0"
-                  style={{ width: "90px", textAlign: "right", padding: "4px 8px" }}
+                  className="line-input"
+                  style={{ width: "100px" }}
                   value={shippingCharge}
                   onChange={(e) => setShippingCharge(Number(e.target.value))}
                 />
@@ -721,7 +772,8 @@ export default function InvoiceBuilderWorkspace({
                 <input
                   type="number"
                   min="0"
-                  style={{ width: "100px", textAlign: "right", padding: "6px 8px", fontWeight: "700" }}
+                  className="line-input"
+                  style={{ width: "110px", fontWeight: "700" }}
                   value={paidAmount}
                   onChange={(e) => setPaidAmount(Number(e.target.value))}
                 />
@@ -748,21 +800,33 @@ export default function InvoiceBuilderWorkspace({
             </div>
 
             {/* Action Buttons Stack */}
-            <div className="drawer-sticky-footer" style={{ flexDirection: "column", gap: "8px", marginTop: "20px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "18px", paddingTop: "14px", borderTop: "1px solid #e2e8f0" }}>
               <button
                 type="button"
                 className="btn-primary"
                 style={{ width: "100%", justifyContent: "center", padding: "12px" }}
-                onClick={() => handleSaveInvoice("Paid")}
+                onClick={() => handleSaveInvoice("Paid", true)}
+                disabled={saving}
               >
-                🚀 Save & Generate Invoice
+                {saving ? "Saving..." : "🚀 Save & Download PDF"}
               </button>
 
               <button
                 type="button"
                 className="btn-secondary"
                 style={{ width: "100%", justifyContent: "center" }}
-                onClick={() => handleSaveInvoice("Draft")}
+                onClick={() => handleSaveInvoice("Paid", false)}
+                disabled={saving}
+              >
+                ✅ Save Invoice Only
+              </button>
+
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ width: "100%", justifyContent: "center" }}
+                onClick={() => handleSaveInvoice("Draft", false)}
+                disabled={saving}
               >
                 💾 Save as Draft
               </button>
@@ -772,6 +836,7 @@ export default function InvoiceBuilderWorkspace({
                 className="cancel-row-btn"
                 style={{ width: "100%", justifyContent: "center" }}
                 onClick={onClose}
+                disabled={saving}
               >
                 Cancel
               </button>

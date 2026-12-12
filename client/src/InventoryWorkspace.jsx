@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { API_URL, authFetch } from "./authFetch.js";
 
 function currency(n) {
   return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
@@ -162,15 +163,40 @@ export default function InventoryWorkspace({
   const [stockActionQty, setStockActionQty] = useState(1);
   const [stockActionNote, setStockActionNote] = useState("");
 
-  // Stock Movement History Logs (Persisted in localStorage)
-  const [stockLogs, setStockLogs] = useState(() => {
-    try {
-      const saved = localStorage.getItem("erp_inventory_stock_logs");
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  // Server-backed Stock Movement History Logs
+  const scopedCompanyId = selectedCompany && selectedCompany !== "all" ? Number(selectedCompany) : null;
+  const [stockLogs, setStockLogs] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    const loadMovements = async () => {
+      try {
+        const query = scopedCompanyId ? `?companyId=${scopedCompanyId}` : "";
+        const res = await authFetch(`${API_URL}/stock-movements${query}`);
+        if (res.ok && active) {
+          const rows = await res.json();
+          setStockLogs(
+            rows.map((m) => ({
+              id: m.id,
+              timestamp: m.createdAt,
+              partId: m.inventoryItemId,
+              partName: m.itemName,
+              changeType: m.movementType,
+              qtyChange: m.quantityDelta,
+              newQty: m.newQty,
+              note: m.reason
+            }))
+          );
+        }
+      } catch {
+        // Keep empty on transient network error
+      }
+    };
+    loadMovements();
+    return () => {
+      active = false;
+    };
+  }, [scopedCompanyId]);
 
   const logMovement = (partId, partName, changeType, qtyChange, newQty, note = "") => {
     const entry = {
@@ -183,15 +209,22 @@ export default function InventoryWorkspace({
       newQty,
       note
     };
-    setStockLogs((prev) => {
-      const updated = [entry, ...prev];
-      try {
-        localStorage.setItem("erp_inventory_stock_logs", JSON.stringify(updated.slice(0, 200)));
-      } catch (e) {
-        console.error(e);
-      }
-      return updated;
-    });
+    setStockLogs((prev) => [entry, ...prev].slice(0, 200));
+
+    authFetch(`${API_URL}/stock-movements`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        companyId: scopedCompanyId || 1,
+        inventoryItemId: String(partId || ""),
+        itemName: partName,
+        movementType: changeType,
+        quantityDelta: Number(qtyChange || 0),
+        newQty: Number(newQty || 0),
+        referenceType: "inventory",
+        reason: note
+      })
+    }).catch(() => {});
   };
 
   // SearchableSelect State

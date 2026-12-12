@@ -5,7 +5,7 @@ import { getRequestedCompanyId } from "../services/companyScope.js";
 
 export const recycleBinRouter = Router();
 
-const COLLECTIONS = ["inventory", "finance", "billing", "projects", "tasks", "investments", "notes", "attendanceLogs", "doubtClearance", "complaints", "staff"];
+const COLLECTIONS = ["inventory", "finance", "billing", "projects", "tasks", "investments", "notes", "attendanceLogs", "doubtClearance", "complaints", "staff", "customers"];
 
 function isOlderThanDays(timestamp, days = 10) {
   if (!timestamp) return false;
@@ -19,6 +19,7 @@ function isOlderThanDays(timestamp, days = 10) {
 // GET all soft-deleted records across all collections
 recycleBinRouter.get("/", authorize("admin"), (req, res) => {
   const db = readDb();
+  const retentionDays = Math.max(1, Number(db.systemSettings?.recycleBinRetentionDays) || 10);
   const companyId = getRequestedCompanyId(req);
   const recycledItems = [];
 
@@ -32,12 +33,13 @@ recycleBinRouter.get("/", authorize("admin"), (req, res) => {
         collection,
         companyId: entry.companyId,
         companyName: entry.companyName || "Unknown",
-        name: entry.partName || entry.title || entry.invoiceNumber || entry.staffName || entry.fullName || entry.subject || "Unnamed Item",
+        name: entry.partName || entry.title || entry.invoiceNumber || entry.staffName || entry.fullName || entry.name || entry.subject || "Unnamed Item",
         deletedAt: entry.deletedAt,
         deletedBy: entry.deletedBy || "system",
         daysInBin: Math.floor((new Date() - new Date(entry.deletedAt)) / (1000 * 60 * 60 * 24)),
-        willAutoDeleteAt: new Date(new Date(entry.deletedAt).getTime() + 10 * 24 * 60 * 60 * 1000).toISOString(),
-        isExpired: isOlderThanDays(entry.deletedAt, 10)
+        willAutoDeleteAt: new Date(new Date(entry.deletedAt).getTime() + retentionDays * 24 * 60 * 60 * 1000).toISOString(),
+        isExpired: isOlderThanDays(entry.deletedAt, retentionDays),
+        retentionDays
       }));
 
     // Filter by company if needed
@@ -57,6 +59,7 @@ recycleBinRouter.get("/", authorize("admin"), (req, res) => {
 // GET statistics about recycle bin
 recycleBinRouter.get("/stats", authorize("admin"), (req, res) => {
   const db = readDb();
+  const retentionDays = Math.max(1, Number(db.systemSettings?.recycleBinRetentionDays) || 10);
   let totalDeleted = 0;
   let willAutoDelete = 0;
   let canRestore = 0;
@@ -67,7 +70,7 @@ recycleBinRouter.get("/stats", authorize("admin"), (req, res) => {
     db[collection].forEach((entry) => {
       if (entry.isDeleted === true) {
         totalDeleted++;
-        const isExpired = isOlderThanDays(entry.deletedAt, 10);
+        const isExpired = isOlderThanDays(entry.deletedAt, retentionDays);
         if (isExpired) {
           willAutoDelete++;
         } else {
@@ -81,6 +84,7 @@ recycleBinRouter.get("/stats", authorize("admin"), (req, res) => {
     totalDeleted,
     canRestore,
     willAutoDelete,
+    retentionDays,
     lastCleanup: "Never" // Can be enhanced with actual cleanup logs
   });
 });

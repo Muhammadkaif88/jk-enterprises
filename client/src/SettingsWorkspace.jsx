@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { authFetch } from "./authFetch.js";
 import MasterDataWorkspace from "./MasterDataWorkspace";
 import CompanyProfileWorkspace from "./CompanyProfileWorkspace";
+import UserRolePermissionsWorkspace from "./settings/UserRolePermissionsWorkspace";
+import SystemPreferencesWorkspace from "./settings/SystemPreferencesWorkspace";
 
 export default function SettingsWorkspace({
   inventory = [],
@@ -10,12 +13,208 @@ export default function SettingsWorkspace({
   isAdmin = false,
   API_URL = "/api",
   handleAction,
-  SectionCard
+  SectionCard,
+  initialTab = "company",
+  driveOAuthNotice = null
 }) {
-  const [activeTab, setActiveTab] = useState("company"); // 'company' | 'master-data' | 'users' | 'backup' | 'preferences'
+  const [activeTab, setActiveTab] = useState(initialTab || "company"); // 'company' | 'master-data' | 'users' | 'backup' | 'preferences'
   const [restoreFile, setRestoreFile] = useState(null);
   const [restoreMessage, setRestoreMessage] = useState("");
   const [isRestoring, setIsRestoring] = useState(false);
+
+  const [driveStatus, setDriveStatus] = useState(null);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveFeedback, setDriveFeedback] = useState(() => {
+    if (!driveOAuthNotice) return "";
+    if (driveOAuthNotice.status === "connected") {
+      return "✅ Google Drive connected successfully! Project files and cloud backups will now save to this Gmail account.";
+    }
+    return `❌ Google Drive connection did not finish (${driveOAuthNotice.reason || "cancelled"}).`;
+  });
+
+  const [browserScan, setBrowserScan] = useState({ customers: 0, payments: 0, stock: 0, ledger: 0 });
+  const [migratingBrowser, setMigratingBrowser] = useState(false);
+  const [migrationMessage, setMigrationMessage] = useState("");
+
+  const scanBrowserLocalData = () => {
+    try {
+      let customers = 0;
+      let payments = 0;
+      let stock = 0;
+      let ledger = 0;
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i) || "";
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        let parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          continue;
+        }
+        if (!Array.isArray(parsed)) continue;
+        if (key.startsWith("erp_customer_store_")) customers += parsed.length;
+        else if (key.startsWith("erp_payment_store_")) payments += parsed.length;
+        else if (key === "erp_inventory_stock_logs" || key.startsWith("erp_stock_history_")) stock += parsed.length;
+        else if (key.startsWith("erp_accounting_ledger_")) ledger += parsed.length;
+      }
+      setBrowserScan({ customers, payments, stock, ledger });
+    } catch {
+      // Ignore storage access errors
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "backup") {
+      scanBrowserLocalData();
+    }
+  }, [activeTab]);
+
+  const handleMigrateBrowserData = async () => {
+    setMigratingBrowser(true);
+    setMigrationMessage("");
+    try {
+      const defaultCompanyId = selectedCompanyInfo?.id || 1;
+      let importedCustomers = 0;
+      let importedPayments = 0;
+      let importedStock = 0;
+      let importedLedger = 0;
+
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i) || "";
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        let parsed;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          continue;
+        }
+        if (!Array.isArray(parsed) || parsed.length === 0) continue;
+
+        if (key.startsWith("erp_customer_store_")) {
+          const suffix = key.replace("erp_customer_store_", "");
+          const companyId = Number(suffix) || defaultCompanyId;
+          const res = await authFetch(`${API_URL}/customers/import-browser`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ companyId, customers: parsed })
+          });
+          if (res.ok) importedCustomers += (await res.json()).importedCount || 0;
+        } else if (key.startsWith("erp_payment_store_")) {
+          const suffix = key.replace("erp_payment_store_", "");
+          const companyId = Number(suffix) || defaultCompanyId;
+          const res = await authFetch(`${API_URL}/payments/import-browser`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ companyId, payments: parsed })
+          });
+          if (res.ok) importedPayments += (await res.json()).importedCount || 0;
+        } else if (key === "erp_inventory_stock_logs" || key.startsWith("erp_stock_history_")) {
+          const suffix = key.startsWith("erp_stock_history_") ? key.replace("erp_stock_history_", "") : "";
+          const companyId = Number(suffix) || defaultCompanyId;
+          const res = await authFetch(`${API_URL}/stock-movements/import-browser`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ companyId, movements: parsed })
+          });
+          if (res.ok) importedStock += (await res.json()).importedCount || 0;
+        } else if (key.startsWith("erp_accounting_ledger_")) {
+          const suffix = key.replace("erp_accounting_ledger_", "");
+          const companyId = Number(suffix) || defaultCompanyId;
+          const res = await authFetch(`${API_URL}/accounting-ledger/import-browser`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ companyId, entries: parsed })
+          });
+          if (res.ok) importedLedger += (await res.json()).importedCount || 0;
+        }
+      }
+
+      setMigrationMessage(
+        `✅ Browser data synced to server: ${importedCustomers} customers, ${importedPayments} payments, ${importedStock} stock logs, ${importedLedger} ledger entries imported (duplicates skipped automatically).`
+      );
+    } catch (err) {
+      setMigrationMessage(`❌ Browser migration failed: ${err.message}`);
+    } finally {
+      setMigratingBrowser(false);
+    }
+  };
+
+  const loadDriveStatus = async () => {
+    if (!isAdmin && role !== "admin") return;
+    try {
+      const res = await authFetch(`${API_URL}/integrations/google-drive/status`);
+      if (res.ok) {
+        setDriveStatus(await res.json());
+      }
+    } catch {
+      // Keep UI resilient if status fetch fails temporarily
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "backup" && (isAdmin || role === "admin")) {
+      loadDriveStatus();
+    }
+  }, [activeTab, API_URL, isAdmin, role]);
+
+  const handleConnectGoogleDrive = async () => {
+    setDriveBusy(true);
+    setDriveFeedback("");
+    try {
+      const res = await authFetch(`${API_URL}/integrations/google-drive/auth-url`);
+      const data = await res.json();
+      if (!res.ok || !data.authUrl) {
+        throw new Error(data.message || "Could not start Google Drive connection.");
+      }
+      window.location.assign(data.authUrl);
+    } catch (err) {
+      setDriveFeedback(`❌ ${err.message}`);
+      setDriveBusy(false);
+    }
+  };
+
+  const handleDisconnectGoogleDrive = async () => {
+    if (!window.confirm("Disconnect this Gmail account from Edukkit ERP Google Drive backup & project sync?")) {
+      return;
+    }
+    setDriveBusy(true);
+    setDriveFeedback("");
+    try {
+      const res = await authFetch(`${API_URL}/integrations/google-drive/disconnect`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Failed to disconnect Google Drive.");
+      }
+      if (data.status) setDriveStatus(data.status);
+      else await loadDriveStatus();
+      setDriveFeedback("Google Drive account disconnected. You can connect another Gmail anytime.");
+    } catch (err) {
+      setDriveFeedback(`❌ ${err.message}`);
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const handleBackupToGoogleDrive = async () => {
+    setDriveBusy(true);
+    setDriveFeedback("");
+    try {
+      const res = await authFetch(`${API_URL}/integrations/google-drive/backup`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Google Drive backup failed.");
+      }
+      if (data.status) setDriveStatus(data.status);
+      else await loadDriveStatus();
+      setDriveFeedback(`✅ Uploaded ${data.fileName || "database backup"} to Google Drive!`);
+    } catch (err) {
+      setDriveFeedback(`❌ ${err.message}`);
+    } finally {
+      setDriveBusy(false);
+    }
+  };
 
   // Admin access check
   if (!isAdmin && role !== "admin") {
@@ -33,9 +232,24 @@ export default function SettingsWorkspace({
   }
 
   // Handle Backup Export Download
-  const handleExportBackup = () => {
-    const downloadUrl = `${API_URL}/admin/export`;
-    window.open(downloadUrl, "_blank");
+  const handleExportBackup = async () => {
+    try {
+      const response = await authFetch(`${API_URL}/admin/export`);
+      if (!response.ok) {
+        throw new Error("Backup export failed. Please log in again and retry.");
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `erms_backup_${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      window.alert(error.message || "Backup export failed.");
+    }
   };
 
   // Handle Backup Import Restore
@@ -57,7 +271,7 @@ export default function SettingsWorkspace({
       const text = await restoreFile.text();
       const jsonData = JSON.parse(text);
 
-      const response = await fetch(`${API_URL}/admin/import`, {
+      const response = await authFetch(`${API_URL}/admin/import`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(jsonData)
@@ -83,9 +297,9 @@ export default function SettingsWorkspace({
   const navItems = [
     { id: "company", icon: "🏢", label: "Company Profile", tag: "Active" },
     { id: "master-data", icon: "🏷️", label: "Master Data", tag: "Active" },
-    { id: "users", icon: "👥", label: "User Management", tag: "Phase 4.3" },
+    { id: "users", icon: "👥", label: "Users & RBAC", tag: "Active" },
     { id: "backup", icon: "💾", label: "Backup & Restore", tag: "Active" },
-    { id: "preferences", icon: "⚙️", label: "System Preferences", tag: "Phase 4.5" }
+    { id: "preferences", icon: "⚙️", label: "System Preferences", tag: "Active" }
   ];
 
   return (
@@ -147,42 +361,141 @@ export default function SettingsWorkspace({
             <MasterDataWorkspace inventory={inventory} billing={billing} API_URL={API_URL} />
           )}
 
-          {/* TAB 3: User Management */}
-          {activeTab === "users" && (
-            <div className="settings-section-view">
-              <div className="section-title-wrap">
-                <span className="radar-kicker">RBAC & Access Control</span>
-                <h2>👥 User Management</h2>
-                <p className="section-sub">Manage ERP users, permissions and roles.</p>
-              </div>
-
-              <div className="settings-placeholder-card">
-                <div className="placeholder-badge">Phase 4.3 • Coming Soon</div>
-                <h3>Role-Based Access Control (RBAC)</h3>
-                <p>
-                  User Management will enable administrators to invite team members, assign granular module permissions, configure roles (Admin, Manager, Technician, Staff), and monitor system activity logs.
-                </p>
-
-                <div className="settings-preview-box">
-                  <h4>Upcoming Security & Access Features:</h4>
-                  <ul>
-                    <li>👥 <strong>User Account Directory & Invite Management</strong></li>
-                    <li>🛡️ <strong>Role Assignment</strong> (Super Admin, Manager, Technician, Staff)</li>
-                    <li>🔒 <strong>Module-Level Permissions</strong> (Accounting, Billing, Inventory, Projects)</li>
-                    <li>📜 <strong>User Audit Logs & Login Session Tracking</strong></li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          )}
+          {/* TAB 3: User Management & Dynamic RBAC */}
+          {activeTab === "users" && <UserRolePermissionsWorkspace API_URL={API_URL} />}
 
           {/* TAB 4: Backup & Restore (ACTIVE FUNCTIONAL TAB) */}
           {activeTab === "backup" && (
             <div className="settings-section-view">
               <div className="section-title-wrap">
-                <span className="radar-kicker">System Maintenance</span>
+                <span className="radar-kicker">System Maintenance & Cloud Sync</span>
                 <h2>💾 Backup & Restore</h2>
-                <p className="section-sub">Download backups and restore system data safely.</p>
+                <p className="section-sub">Connect a Google Drive account for cloud backups & Project Vault files, or download/restore JSON snapshots.</p>
+              </div>
+
+              {/* Google Drive Account Connection & Cloud Backup */}
+              <div className="drive-connect-card">
+                <div className="drive-connect-head">
+                  <div>
+                    <span className="radar-kicker">Google Drive Cloud Storage</span>
+                    <h3>☁️ Connected Gmail / Google Drive</h3>
+                    <p className="muted-copy">
+                      Automatically saves Project Vault files and full ERP JSON backups into <strong>Edukkit ERP</strong> on the connected Gmail&apos;s Drive.
+                    </p>
+                  </div>
+                  <span className={`drive-status-pill ${driveStatus?.configured ? "connected" : "disconnected"}`}>
+                    {driveStatus?.source === "settings"
+                      ? `Connected: ${driveStatus.connectedEmail || "Gmail"}`
+                      : driveStatus?.source === "env"
+                        ? "Connected via Server Env"
+                        : "Not Connected"}
+                  </span>
+                </div>
+
+                {driveFeedback ? (
+                  <div className="drive-feedback-banner" role="status">
+                    {driveFeedback}
+                  </div>
+                ) : null}
+
+                {driveStatus?.source === "settings" ? (
+                  <div className="drive-connected-body">
+                    <div className="drive-meta-grid">
+                      <div>
+                        <span className="drive-meta-label">Connected Gmail</span>
+                        <strong>{driveStatus.connectedEmail || "Google Account"}</strong>
+                      </div>
+                      <div>
+                        <span className="drive-meta-label">Last Cloud Backup</span>
+                        <strong>
+                          {driveStatus.lastBackupAt
+                            ? new Date(driveStatus.lastBackupAt).toLocaleString()
+                            : "No cloud backup uploaded yet"}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="drive-links-row">
+                      {driveStatus.rootFolderUrl ? (
+                        <a href={driveStatus.rootFolderUrl} target="_blank" rel="noreferrer" className="filter-btn">
+                          📁 Open Drive Folder (Edukkit ERP)
+                        </a>
+                      ) : null}
+                      {driveStatus.backupsFolderUrl ? (
+                        <a href={driveStatus.backupsFolderUrl} target="_blank" rel="noreferrer" className="filter-btn">
+                          🗄️ Backups Folder
+                        </a>
+                      ) : null}
+                      {driveStatus.projectsFolderUrl ? (
+                        <a href={driveStatus.projectsFolderUrl} target="_blank" rel="noreferrer" className="filter-btn">
+                          🛠️ Projects Folder
+                        </a>
+                      ) : null}
+                      {driveStatus.lastBackupUrl ? (
+                        <a href={driveStatus.lastBackupUrl} target="_blank" rel="noreferrer" className="filter-btn">
+                          📄 Latest Backup File
+                        </a>
+                      ) : null}
+                    </div>
+
+                    <div className="drive-btn-row">
+                      <button
+                        type="button"
+                        className="save-row-btn"
+                        disabled={driveBusy}
+                        onClick={handleBackupToGoogleDrive}
+                      >
+                        {driveBusy ? "Working..." : "☁️ Backup to Google Drive Now"}
+                      </button>
+                      <button
+                        type="button"
+                        className="filter-btn"
+                        disabled={driveBusy || !driveStatus.oauthClientConfigured}
+                        onClick={handleConnectGoogleDrive}
+                      >
+                        🔄 Switch Gmail Account
+                      </button>
+                      <button
+                        type="button"
+                        className="cancel-row-btn"
+                        disabled={driveBusy}
+                        onClick={handleDisconnectGoogleDrive}
+                        style={{ background: "#fef2f2", color: "#dc2626", borderColor: "#fca5a5" }}
+                      >
+                        🔌 Disconnect
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="drive-disconnected-body">
+                    {driveStatus && !driveStatus.oauthClientConfigured ? (
+                      <div className="drive-setup-hint">
+                        Add <code>GOOGLE_DRIVE_CLIENT_ID</code> and <code>GOOGLE_DRIVE_CLIENT_SECRET</code> in your server <code>.env</code> / Vercel Environment Variables once, then click <strong>Connect Google Drive</strong> to pick any Gmail account.
+                      </div>
+                    ) : null}
+
+                    <div className="drive-btn-row">
+                      <button
+                        type="button"
+                        className="save-row-btn"
+                        disabled={driveBusy || (driveStatus && !driveStatus.oauthClientConfigured)}
+                        onClick={handleConnectGoogleDrive}
+                      >
+                        {driveBusy ? "Opening Google..." : "🔗 Connect Google Drive"}
+                      </button>
+                      {driveStatus?.configured && driveStatus?.source === "env" ? (
+                        <button
+                          type="button"
+                          className="filter-btn"
+                          disabled={driveBusy}
+                          onClick={handleBackupToGoogleDrive}
+                        >
+                          ☁️ Backup via Env Drive Now
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="backup-card-grid">
@@ -234,37 +547,44 @@ export default function SettingsWorkspace({
                   </form>
                 </div>
               </div>
-            </div>
-          )}
-
-          {/* TAB 5: System Preferences */}
-          {activeTab === "preferences" && (
-            <div className="settings-section-view">
-              <div className="section-title-wrap">
-                <span className="radar-kicker">System Configuration</span>
-                <h2>⚙️ System Preferences</h2>
-                <p className="section-sub">Future system-wide settings including theme, language, notifications and regional settings.</p>
-              </div>
-
-              <div className="settings-placeholder-card">
-                <div className="placeholder-badge">Phase 4.5 • Coming Soon</div>
-                <h3>System Preference Controls</h3>
-                <p>
-                  System Preferences will control global ERP behaviors, UI themes, localization, regional currency formatting, and automated notification channels.
-                </p>
-
-                <div className="settings-preview-box">
-                  <h4>Upcoming Preference Settings:</h4>
-                  <ul>
-                    <li>🎨 <strong>ERP UI Theme</strong> (Glassmorphism Dark / Premium Light / System Default)</li>
-                    <li>🌐 <strong>Language & Localization Settings</strong></li>
-                    <li>🔔 <strong>System & Low Stock Notification Rules</strong></li>
-                    <li>🌍 <strong>Regional Date, Timezone & Currency Formatting</strong></li>
-                  </ul>
+              <div className="drive-connect-card" style={{ marginTop: "20px" }}>
+                <div className="drive-connect-head">
+                  <div>
+                    <span className="radar-kicker">Phase A Data Migration (S8)</span>
+                    <h3>📲 Migrate This Browser&apos;s Saved Data to Server</h3>
+                    <p className="muted-copy">
+                      Imports older customers, payment receipts, stock logs, and ledger entries stored in this browser&apos;s localStorage onto the shared server database safely without duplicates.
+                    </p>
+                  </div>
+                </div>
+                <div className="drive-links-row" style={{ marginTop: "4px" }}>
+                  <span className="filter-btn">Customers found: {browserScan.customers}</span>
+                  <span className="filter-btn">Payments found: {browserScan.payments}</span>
+                  <span className="filter-btn">Stock logs found: {browserScan.stock}</span>
+                  <span className="filter-btn">Ledger entries found: {browserScan.ledger}</span>
+                </div>
+                {migrationMessage ? (
+                  <div className="drive-feedback-banner">{migrationMessage}</div>
+                ) : null}
+                <div className="drive-btn-row" style={{ marginTop: "4px" }}>
+                  <button
+                    type="button"
+                    className="save-row-btn"
+                    disabled={migratingBrowser}
+                    onClick={handleMigrateBrowserData}
+                  >
+                    {migratingBrowser ? "Migrating..." : "⬆️ Migrate Browser Data to Server"}
+                  </button>
+                  <button type="button" className="filter-btn" onClick={scanBrowserLocalData}>
+                    🔍 Rescan Browser
+                  </button>
                 </div>
               </div>
             </div>
           )}
+
+          {/* TAB 5: System Preferences */}
+          {activeTab === "preferences" && <SystemPreferencesWorkspace API_URL={API_URL} />}
         </div>
       </div>
     </div>

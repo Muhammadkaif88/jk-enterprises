@@ -54,9 +54,55 @@ export default function CompanyProfileWorkspace({
     if (!file) return;
     const reader = new FileReader();
     reader.onloadend = () => {
-      setLocalLogoChanged(true); // flag: user picked a new file, don't let parent re-render reset this
-      setLogoPreview(reader.result);
-      handleChange("logo", reader.result);
+      const rawDataUrl = reader.result;
+      const applyLogo = (finalUrl) => {
+        setLocalLogoChanged(true); // flag: user picked a new file, don't let parent re-render reset this
+        setLogoPreview(finalUrl);
+        handleChange("logo", finalUrl);
+      };
+
+      // Trim outer white/transparent margins so uploaded logos fill invoice headers cleanly
+      if (typeof rawDataUrl === "string" && rawDataUrl.startsWith("data:image/") && !rawDataUrl.startsWith("data:image/svg")) {
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const c = document.createElement("canvas");
+            c.width = img.width;
+            c.height = img.height;
+            const ctx = c.getContext("2d");
+            ctx.drawImage(img, 0, 0);
+            const { data, width, height } = ctx.getImageData(0, 0, c.width, c.height);
+            let minX = width, minY = height, maxX = -1, maxY = -1;
+            for (let y = 0; y < height; y += 1) {
+              for (let x = 0; x < width; x += 1) {
+                const i = (y * width + x) * 4;
+                const r = data[i], g = data[i + 1], b = data[i + 2], a = data[i + 3];
+                if (a > 12 && !(r > 246 && g > 246 && b > 246)) {
+                  if (x < minX) minX = x;
+                  if (y < minY) minY = y;
+                  if (x > maxX) maxX = x;
+                  if (y > maxY) maxY = y;
+                }
+              }
+            }
+            if (maxX >= minX && maxY >= minY) {
+              const out = document.createElement("canvas");
+              out.width = maxX - minX + 1;
+              out.height = maxY - minY + 1;
+              out.getContext("2d").drawImage(c, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+              applyLogo(out.toDataURL("image/png"));
+              return;
+            }
+          } catch {
+            // Fall back to untrimmed upload if canvas fails
+          }
+          applyLogo(rawDataUrl);
+        };
+        img.onerror = () => applyLogo(rawDataUrl);
+        img.src = rawDataUrl;
+      } else {
+        applyLogo(rawDataUrl);
+      }
     };
     reader.readAsDataURL(file);
   };
@@ -118,16 +164,31 @@ export default function CompanyProfileWorkspace({
             </div>
             {isEditable ? (
               <div className="logo-upload-controls">
-                <label className="btn-secondary" style={{ cursor: "pointer", display: "inline-block" }}>
-                  📷 Upload Company Logo
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleLogoUpload}
-                    style={{ display: "none" }}
-                  />
-                </label>
-                <small className="muted-copy">Recommended: PNG or SVG with transparent background.</small>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                  <label className="btn-secondary" style={{ cursor: "pointer", display: "inline-block" }}>
+                    📷 Upload Company Logo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoUpload}
+                      style={{ display: "none" }}
+                    />
+                  </label>
+                  {logoPreview ? (
+                    <button
+                      type="button"
+                      className="filter-btn"
+                      onClick={() => {
+                        setLocalLogoChanged(true);
+                        setLogoPreview("");
+                        handleChange("logo", "");
+                      }}
+                    >
+                      ↺ Reset to Default Logo
+                    </button>
+                  ) : null}
+                </div>
+                <small className="muted-copy">Recommended: PNG or SVG with transparent background (leave empty to use default crisp Edukkit logo).</small>
               </div>
             ) : null}
           </div>

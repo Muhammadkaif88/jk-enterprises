@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { API_URL, authFetch } from "./authFetch.js";
+import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
 function currency(n) {
   return "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
@@ -15,6 +17,7 @@ function getThisMonthPrefix() {
 export default function InvoiceListWorkspace({
   billing = [],
   inventory = [],
+  companies = [],
   selectedCompanyInfo = null,
   role = "admin",
   isAdmin = false,
@@ -224,27 +227,23 @@ export default function InvoiceListWorkspace({
               quantity: restoredStock
             });
 
-            // Log Stock Movement
-            try {
-              const companyId = selectedCompanyInfo?.id || "default";
-              const historyKey = `erp_stock_history_${companyId}`;
-              const existingHistory = JSON.parse(localStorage.getItem(historyKey) || "[]");
-              const newLog = {
-                id: `LOG-RESTORE-${Date.now()}-${Math.random()}`,
-                type: "Sales Return / Cancellation",
-                date: getTodayString(),
-                invoiceNumber: inv.invoiceNumber,
-                inventoryId: item.inventoryId,
-                productName: item.description,
-                qty: item.qty,
+            // Log Stock Movement on Server
+            authFetch(`${API_URL}/stock-movements`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                companyId: selectedCompanyInfo?.id || inv.companyId || 1,
+                inventoryItemId: String(item.inventoryId),
+                itemName: item.description,
+                movementType: "return",
+                quantityDelta: Number(item.qty || 0),
                 prevQty: currentStock,
                 newQty: restoredStock,
-                createdBy: "Admin"
-              };
-              localStorage.setItem(historyKey, JSON.stringify([newLog, ...existingHistory]));
-            } catch (err) {
-              console.error(err);
-            }
+                referenceType: "invoice_cancel",
+                referenceId: String(inv.invoiceNumber || inv.id || ""),
+                reason: `Sales Return / Cancellation Inv #${inv.invoiceNumber}`
+              })
+            }).catch(() => {});
           }
         });
 
@@ -261,26 +260,21 @@ export default function InvoiceListWorkspace({
         };
         handleAction("POST", "/accounting", withSelectedCompany ? withSelectedCompany(accPayload) : accPayload);
 
-        try {
-          const companyId = selectedCompanyInfo?.id || "default";
-          const ledgerKey = `erp_accounting_ledger_${companyId}`;
-          const existingLedger = JSON.parse(localStorage.getItem(ledgerKey) || "[]");
-          const auditEntry = {
-            id: `ACC-REV-${Date.now()}`,
-            date: getTodayString(),
+        authFetch(`${API_URL}/accounting-ledger`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            companyId: selectedCompanyInfo?.id || inv.companyId || 1,
+            entryDate: getTodayString(),
             reference: inv.invoiceNumber,
-            customerName: inv.customerName,
+            partyName: inv.customerName,
             description: `Reversal Entry for Cancelled Invoice #${inv.invoiceNumber}`,
             debit: 0,
             credit: Number(inv.paidAmount || inv.amount || 0),
             paymentMethod: inv.paymentMethod || "Credit",
-            createdBy: "Admin",
-            createdAt: new Date().toISOString()
-          };
-          localStorage.setItem(ledgerKey, JSON.stringify([auditEntry, ...existingLedger]));
-        } catch (err) {
-          console.error("Failed to write reversal accounting entry:", err);
-        }
+            sourceModule: "billing"
+          })
+        }).catch(() => {});
       }
     });
     setSelectedIds([]);
@@ -547,6 +541,15 @@ export default function InvoiceListWorkspace({
                             👁️ View
                           </button>
 
+                          <button
+                            type="button"
+                            className="quick-act-btn btn-stock-in"
+                            onClick={() => openInvoicePdf(bill, resolveCompanyForBill(bill, companies, selectedCompanyInfo))}
+                            title="Download PDF / Print Invoice"
+                          >
+                            🖨️ PDF
+                          </button>
+
                           {balance > 0 && canManage ? (
                             <button
                               type="button"
@@ -753,7 +756,18 @@ export default function InvoiceListWorkspace({
 
             <div className="drawer-sticky-footer">
               <button type="button" className="cancel-row-btn" onClick={() => setSelectedInvoiceDetails(null)}>Close</button>
-              <button type="button" className="save-row-btn" onClick={() => window.print()}>🖨️ Print Invoice Sheet</button>
+              <button
+                type="button"
+                className="save-row-btn"
+                onClick={() =>
+                  openInvoicePdf(
+                    selectedInvoiceDetails,
+                    resolveCompanyForBill(selectedInvoiceDetails, companies, selectedCompanyInfo)
+                  )
+                }
+              >
+                🖨️ Print / Download PDF
+              </button>
             </div>
           </div>
         </div>

@@ -3,9 +3,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@supabase/supabase-js";
 import dotenv from "dotenv";
+import crypto from "node:crypto";
+import { hashPassword } from "./security/passwords.js";
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(moduleDir, "../.env") });
+
+const resetAdminPassword = process.env.ADMIN_INITIAL_PASSWORD || crypto.randomBytes(9).toString("base64url");
 
 const seedData = {
   companies: [
@@ -13,13 +17,13 @@ const seedData = {
       id: 1,
       name: "Edukkit",
       code: "edukkit",
-      address: "Raihsoft Technologies, 1st Floor Pandikkad, Malappuram, Kerala 676521, India",
-      phone: "+91 90370 65029",
+      address: "Malappuram, Kerala, India",
+      phone: "",
       email: "edukkitofficial@gmail.com",
-      bankName: "Kotak811 Bank",
-      accountNumber: "7049752112",
-      ifsc: "KKBK0009308",
-      upiId: "8075100930@kotak811",
+      bankName: "",
+      accountNumber: "",
+      ifsc: "",
+      upiId: "",
       totalValuation: 10000000
     },
     {
@@ -27,26 +31,26 @@ const seedData = {
       name: "3D.Objex",
       code: "3d-objex",
       address: "Prototype Service Studio, Malappuram, Kerala",
-      phone: "+91 80751 00930",
+      phone: "",
       email: "sales@3dobjex.local",
-      bankName: "Kotak811 Bank",
-      accountNumber: "7049752112",
-      ifsc: "KKBK0009308",
-      upiId: "8075100930@kotak811",
+      bankName: "",
+      accountNumber: "",
+      ifsc: "",
+      upiId: "",
       totalValuation: 5000000
     },
     {
-      id: 3,
-      name: "Qisa Cafe",
-      code: "qisa-cafe",
-      address: "Qisa Cafe, Malappuram, Kerala",
-      phone: "+91 80751 00930",
-      email: "hello@qisacafe.local",
-      bankName: "Kotak811 Bank",
-      accountNumber: "7049752112",
-      ifsc: "KKBK0009308",
-      upiId: "8075100930@kotak811",
-      totalValuation: 2000000
+      id: 4,
+      name: "MalluTechneer",
+      code: "mallutechneer",
+      address: "Malappuram, Kerala",
+      phone: "",
+      email: "hello@mallutechneer.local",
+      bankName: "",
+      accountNumber: "",
+      ifsc: "",
+      upiId: "",
+      totalValuation: 1000000
     }
   ],
   staff: [
@@ -79,7 +83,7 @@ const seedData = {
     {
       id: 1,
       email: "owner@jkcompy.local",
-      password: "admin",
+      password: hashPassword(resetAdminPassword),
       role: "admin",
       fullName: "Muhammed Kaif",
       companyId: 1,
@@ -93,6 +97,9 @@ const seedData = {
 };
 
 async function reset() {
+  if (!process.env.ADMIN_INITIAL_PASSWORD) {
+    console.log(`Temporary admin password for owner@jkcompy.local: ${resetAdminPassword}`);
+  }
   const supabaseUrl = process.env.SUPABASE_URL;
   const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 

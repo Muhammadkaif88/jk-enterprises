@@ -6,7 +6,9 @@ import SettingsWorkspace from "./SettingsWorkspace";
 import RevenueWorkspace from "./RevenueWorkspace";
 import ExecutiveDashboardWorkspace from "./ExecutiveDashboardWorkspace";
 import GlobalSearchModal from "./GlobalSearchModal";
-import NotificationCenterDrawer from "./NotificationCenterDrawer";
+import NotificationCenterDrawer, { computeTaskAlerts } from "./NotificationCenterDrawer";
+import MonthlyAttendanceSummary from "./MonthlyAttendanceSummary";
+import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
 const API_URL = import.meta.env.VITE_API_URL ||
   (typeof window !== "undefined" && window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1"
@@ -27,6 +29,7 @@ const sections = [
   { id: "salary", icon: "SY", label: "Staff Salary" },
   { id: "tasks", icon: "TK", label: "Tasks" },
   { id: "settings", icon: "SE", label: "Settings" },
+  { id: "companies", icon: "CO", label: "Companies" },
   { id: "recycleBin", icon: "DB", label: "Deleted Items" }
 ];
 
@@ -95,7 +98,6 @@ const sectionAccessByRole = {
 const companyProfiles = {
   Edukkit: "Electronics and robotics education, components and modules sales, and prototype development.",
   "3D.Objex": "3D printing services and 3D printed product sales.",
-  "Qisa Cafe": "Cafe operations, food service, and hospitality sales.",
   MalluTechneer: "Project building and prototyping center — BTech, MTech, and school project development, custom prototypes."
 };
 
@@ -421,6 +423,184 @@ function RevenueDashboard({ data, viewMode, setViewMode }) {
   );
 }
 
+const COMPANY_FIELDS = [
+  ["businessType", "Business type (e.g. Education, Manufacturing)"],
+  ["description", "Short description"],
+  ["phone", "Phone"],
+  ["email", "Email"],
+  ["address", "Address"],
+  ["city", "City"],
+  ["state", "State"],
+  ["pinCode", "PIN Code"],
+  ["country", "Country"],
+  ["bankName", "Bank Name (for invoices)"],
+  ["accountNumber", "Account Number (AC NO)"],
+  ["ifsc", "IFSC Code"],
+  ["upiId", "UPI ID (for invoices)"]
+];
+
+function CompaniesSection({ companies, onCreate, onUpdate, onArchive, onRestore, onDelete, onCheckUsage }) {
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [editData, setEditData] = useState({});
+  const [pendingDelete, setPendingDelete] = useState(null); // { company, usage }
+  const [confirmText, setConfirmText] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const active = companies.filter((c) => c.isActive !== false);
+  const archived = companies.filter((c) => c.isActive === false);
+
+  async function startDelete(company) {
+    setBusy(true);
+    try {
+      const usage = await onCheckUsage(company.id);
+      setConfirmText("");
+      setPendingDelete({ company, usage });
+    } catch (error) {
+      window.alert(error.message || "Couldn't check company data.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function usageSummary(usage) {
+    return Object.entries(usage?.live || {}).map(([key, count]) => `${count} ${key}`).join(", ");
+  }
+
+  function renderCard(company) {
+    const isArchived = company.isActive === false;
+    const isEditing = editingId === company.id;
+    return (
+      <article key={company.id} className="project-card" style={isArchived ? { opacity: 0.75 } : undefined}>
+        {isEditing ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+            <input value={editData.name || ""} onChange={(e) => setEditData({ ...editData, name: e.target.value })} placeholder="Company name" />
+            {COMPANY_FIELDS.map(([key, label]) => (
+              <input key={key} value={editData[key] || ""} onChange={(e) => setEditData({ ...editData, [key]: e.target.value })} placeholder={label} />
+            ))}
+            <div style={{ display: "flex", gap: "8px" }}>
+              <button type="button" className="project-open-btn" disabled={!String(editData.name || "").trim()} onClick={async () => { await onUpdate(company.id, editData); setEditingId(null); }}>Save</button>
+              <button type="button" className="filter-btn" onClick={() => setEditingId(null)}>Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="project-card-head">
+              <div>
+                <p className="kicker">ID {company.id} · {company.code}</p>
+                <h3>{company.name}</h3>
+              </div>
+              <span style={{
+                fontSize: "12px", fontWeight: 600, padding: "3px 10px", borderRadius: "999px", whiteSpace: "nowrap",
+                background: isArchived ? "#eee" : "#1a6b2a22", color: isArchived ? "#666" : "#1a6b2a"
+              }}>{isArchived ? "Archived" : "Active"}</span>
+            </div>
+            {company.description && <p className="project-copy">{company.description}</p>}
+            <div style={{ fontSize: "13px", color: "#666", display: "flex", flexDirection: "column", gap: "2px", margin: "8px 0" }}>
+              {company.businessType && <span>🏷 {company.businessType}</span>}
+              {company.phone && <span>📞 {company.phone}</span>}
+              {company.email && <span>✉️ {company.email}</span>}
+              {(company.address || company.city || company.state || company.pinCode) && (
+                <span>📍 {[company.address, company.city, company.state, company.pinCode, company.country].filter(Boolean).join(", ")}</span>
+              )}
+              {(company.bankName || company.accountNumber || company.ifsc || company.upiId) && (
+                <span>🏦 {[company.bankName, company.accountNumber && `A/C ${company.accountNumber}`, company.ifsc, company.upiId].filter(Boolean).join(" · ")}</span>
+              )}
+            </div>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
+              <button type="button" className="filter-btn" onClick={() => { setEditingId(company.id); setEditData({ ...company }); }}>Edit</button>
+              {isArchived ? (
+                <button type="button" className="filter-btn" onClick={() => onRestore(company.id)}>Restore</button>
+              ) : (
+                <button type="button" className="filter-btn" onClick={() => { if (window.confirm(`Archive "${company.name}"? It will be hidden from company pickers and forms. Its data is kept and you can restore it any time.`)) onArchive(company.id); }}>Archive</button>
+              )}
+              <button type="button" className="filter-btn" style={{ color: "#c0392b" }} disabled={busy} onClick={() => startDelete(company)}>Delete</button>
+            </div>
+          </>
+        )}
+      </article>
+    );
+  }
+
+  return (
+    <div className="section-stack">
+      <div className="inventory-header-bar">
+        <div>
+          <span className="inventory-kicker">Multi-Company Administration</span>
+          <h2 className="inventory-title">Companies Directory</h2>
+        </div>
+        <div className="inventory-action-group">
+          <span className="nav-item-tag">{active.length} active · {archived.length} archived</span>
+          <button type="button" className="btn-primary" onClick={() => setShowForm(!showForm)}>
+            {showForm ? "← Back to List" : "+ Add Company"}
+          </button>
+        </div>
+      </div>
+
+      {showForm && (
+        <SectionCard title="New Company" kicker="Admin only">
+          <form className="project-form" onSubmit={async (e) => {
+            e.preventDefault();
+            const form = e.target;
+            const data = Object.fromEntries(new FormData(form).entries());
+            const created = await onCreate(data);
+            if (created) { form.reset(); setShowForm(false); }
+          }}>
+            <input name="name" placeholder="Company name *" required />
+            {COMPANY_FIELDS.map(([key, label]) => (
+              <input key={key} name={key} placeholder={label} />
+            ))}
+            <button type="submit" className="project-open-btn">Create Company</button>
+          </form>
+        </SectionCard>
+      )}
+
+      {pendingDelete && (
+        <SectionCard title={`Delete "${pendingDelete.company.name}"?`} kicker="Permanent action">
+          {pendingDelete.usage?.liveTotal > 0 ? (
+            <>
+              <p className="muted-copy">
+                This company still has data: <strong>{usageSummary(pendingDelete.usage)}</strong>. It can't be deleted while it has data, because those records would be lost. Archive it instead — it disappears from pickers and forms, and you can restore it later.
+              </p>
+              <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+                {pendingDelete.company.isActive !== false && (
+                  <button type="button" className="project-open-btn" onClick={async () => { await onArchive(pendingDelete.company.id); setPendingDelete(null); }}>Archive instead</button>
+                )}
+                <button type="button" className="filter-btn" onClick={() => setPendingDelete(null)}>Close</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="muted-copy">
+                This company has no data. Deleting it is permanent. Type <strong>{pendingDelete.company.name}</strong> to confirm.
+              </p>
+              <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder="Type the company name" style={{ marginTop: "8px" }} />
+              <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
+                <button
+                  type="button" className="project-open-btn" style={{ background: "#c0392b" }}
+                  disabled={confirmText.trim().toLowerCase() !== pendingDelete.company.name.trim().toLowerCase()}
+                  onClick={async () => { await onDelete(pendingDelete.company.id); setPendingDelete(null); }}
+                >Delete permanently</button>
+                <button type="button" className="filter-btn" onClick={() => setPendingDelete(null)}>Cancel</button>
+              </div>
+            </>
+          )}
+        </SectionCard>
+      )}
+
+      <SectionCard title={`Companies (${active.length})`} kicker="Active">
+        {active.length ? <div className="project-card-grid">{active.map(renderCard)}</div> : <div className="task-empty">No active companies.</div>}
+      </SectionCard>
+
+      {archived.length > 0 && (
+        <SectionCard title={`Archived (${archived.length})`} kicker="Hidden from pickers">
+          <div className="project-card-grid">{archived.map(renderCard)}</div>
+        </SectionCard>
+      )}
+    </div>
+  );
+}
+
 const PRINT_STATUSES = ["Received", "Printing", "Post-processing", "Ready", "Delivered", "Cancelled"];
 
 function PrintOrdersSection({ orders, alerts, companies, canEdit, selectedCompany, onAdd, onEdit, onDelete }) {
@@ -496,22 +676,27 @@ function PrintOrdersSection({ orders, alerts, companies, canEdit, selectedCompan
         </div>
       )}
 
-      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-          {["all", ...PRINT_STATUSES].map((s) => (
-            <button key={s} type="button"
-              className={filterStatus === s ? "filter-btn active" : "filter-btn"}
-              onClick={() => setFilterStatus(s)}>
-              {s === "all" ? "All Orders" : s}
-            </button>
-          ))}
+      <div className="inventory-header-bar">
+        <div>
+          <span className="inventory-kicker">3D Printing Production Desk</span>
+          <h2 className="inventory-title">3D Print Orders</h2>
         </div>
         {canEdit && (
-          <button type="button" className="filter-btn active"
+          <button type="button" className="btn-primary"
             onClick={() => setView(view === "add" ? "list" : "add")}>
-            {view === "add" ? "← Back" : "+ New Order"}
+            {view === "add" ? "← Back to Orders" : "+ New 3D Order"}
           </button>
         )}
+      </div>
+
+      <div className="tab-pill-group">
+        {["all", ...PRINT_STATUSES].map((s) => (
+          <button key={s} type="button"
+            className={`tab-pill-btn ${filterStatus === s ? "active" : ""}`}
+            onClick={() => setFilterStatus(s)}>
+            {s === "all" ? "All Orders" : s}
+          </button>
+        ))}
       </div>
 
       {view === "add" && canEdit && (
@@ -635,12 +820,7 @@ function PrintOrdersSection({ orders, alerts, companies, canEdit, selectedCompan
 function BrandLogo() {
   return (
     <div className="brand-logo" aria-hidden="true">
-      <svg viewBox="0 0 100 100" role="img">
-        <path d="M38 20v64c0 10-6 16-16 16" />
-        <path d="M60 20v80" />
-        <path d="M60 60l28-40" />
-        <path d="M60 60l28 40" />
-      </svg>
+      <img src="/jk-icon.png" alt="JK Enterprises" className="brand-logo-img" />
     </div>
   );
 }
@@ -1088,6 +1268,11 @@ function AuthScreen({ onLogin }) {
   return (
     <div className="auth-bg">
       <div className="auth-card">
+        <img
+          src="/jk-logo.png"
+          alt="JK Enterprises — Software and Hardware Solutions"
+          className="auth-brand-logo"
+        />
         <h1>{isLogin ? "Welcome Back" : "Create Account"}</h1>
         <p>{isLogin ? "Log in to control operations." : "Add a new staff login for ERMS."}</p>
         {error ? <div className="alert">{error}</div> : null}
@@ -1396,14 +1581,40 @@ function InvestmentSection({
   );
 }
 
+function readInitialUrlReturnState() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const section = params.get("section") || "";
+    const tab = params.get("tab") || "";
+    const drive = params.get("drive") || "";
+    const reason = params.get("reason") || "";
+    if (section || tab || drive) {
+      const cleanUrl = `${window.location.pathname}${window.location.hash || ""}`;
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+    return {
+      section,
+      tab,
+      driveNotice: drive ? { status: drive, reason } : null
+    };
+  } catch {
+    return { section: "", tab: "", driveNotice: null };
+  }
+}
+
 export default function App() {
+  const [initialUrlState] = useState(readInitialUrlReturnState);
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("user") || "null"));
   const [token, setToken] = useState(() => localStorage.getItem("token"));
-  const [activeSection, setActiveSection] = useState("overview");
+  const [activeSection, setActiveSection] = useState(() =>
+    initialUrlState.section === "settings" ? "settings" : "overview"
+  );
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => localStorage.getItem("erp_sidebar_collapsed") === "true");
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
   const [isNotificationCenterOpen, setIsNotificationCenterOpen] = useState(false);
+  const [reminderDismissed, setReminderDismissed] = useState(false);
+  const [allCompanies, setAllCompanies] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [selectedCompany, setSelectedCompany] = useState(() => {
     const savedUser = JSON.parse(localStorage.getItem("user") || "null");
@@ -1452,6 +1663,8 @@ export default function App() {
   const [selectedCircuitFiles, setSelectedCircuitFiles] = useState([]);
   const [selectedProjectFiles, setSelectedProjectFiles] = useState([]);
   const [selectedIdeaFiles, setSelectedIdeaFiles] = useState([]);
+  const [driveStatus, setDriveStatus] = useState({ configured: false, mode: null });
+  const [rbacState, setRbacState] = useState(null);
 
   const role = user?.role || "guest";
   const staffCategory = user?.staffCategory || "";
@@ -1482,15 +1695,28 @@ export default function App() {
     () => companies.find((entry) => Number(entry.id) === Number(selectedCompany)) || null,
     [companies, selectedCompany]
   );
-  const hiddenSectionsByCompanyCode = {
-    "qisa-cafe": new Set(["inventory", "billing", "projects"])
-  };
+  // Per-company hidden sections, keyed by company code (none at the moment).
+  const hiddenSectionsByCompanyCode = {};
   const hiddenSectionIds = selectedCompanyInfo?.code ? hiddenSectionsByCompanyCode[selectedCompanyInfo.code] || new Set() : new Set();
   const companyScopedSections = new Set(["inventory", "finance", "billing", "projects", "staffTracking", "tasks"]);
   const visibleSections = sections.filter(
     (section) => {
-      // General role access check
-      if (!allowedSectionIds.has(section.id)) return false;
+      const moduleKey = section.id === "finance" ? "accounting" : section.id;
+
+      // Apply server-driven RBAC permissions & company module toggles once loaded
+      if (rbacState && !rbacState.isSuperAdmin) {
+        if (Array.isArray(rbacState.enabledModules) && !rbacState.enabledModules.includes(moduleKey)) {
+          return false;
+        }
+        const perms = rbacState.permissions?.[moduleKey];
+        if (perms) {
+          if (!perms.view) return false;
+        } else if (!allowedSectionIds.has(section.id)) {
+          return false;
+        }
+      } else if (!allowedSectionIds.has(section.id)) {
+        return false;
+      }
 
       // Hidden sections by company code
       if (hiddenSectionIds.has(section.id)) return false;
@@ -1557,10 +1783,7 @@ export default function App() {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
-        "x-role": requestRole,
-        "x-company-id": selectedCompany,
-        "x-user-name": user?.fullName || "",
-        "x-user-email": user?.email || ""
+        "x-company-id": selectedCompany
       },
       ...options
     });
@@ -1596,7 +1819,8 @@ export default function App() {
 
     try {
       if (isInvestor) {
-        const [companyRows, overviewData, financeRows, financeTotals, investmentRows, revSummary] = await Promise.all([
+        const [meInfo, companyRows, overviewData, financeRows, financeTotals, investmentRows, revSummary] = await Promise.all([
+          api("/auth/me").catch(() => null),
           api("/companies"),
           api("/overview"),
           api("/finance"),
@@ -1604,8 +1828,10 @@ export default function App() {
           api("/investments"),
           api("/revenue-summary")
         ]);
+        if (meInfo?.rbac) setRbacState(meInfo.rbac);
 
-        setCompanies(companyRows);
+        setAllCompanies(companyRows);
+        setCompanies(companyRows.filter((c) => c.isActive !== false));
         setOverview(overviewData);
         setFinance(financeRows);
         setFinanceSummary(financeTotals);
@@ -1656,10 +1882,13 @@ export default function App() {
         api("/staff-tracking/summary"),
         api("/tasks"),
         api("/print-orders"),
-        canManagePeople ? api("/print-orders/alerts") : Promise.resolve([])
+        canManagePeople ? api("/print-orders/alerts") : Promise.resolve([]),
+        api("/projects/drive-status").catch(() => ({ configured: false, mode: null })),
+        api("/auth/me").catch(() => null)
       ]);
 
-      setCompanies(baseRequests[0]);
+      setAllCompanies(baseRequests[0]);
+      setCompanies(baseRequests[0].filter((c) => c.isActive !== false));
       setOverview(baseRequests[1]);
       setInventory(baseRequests[2]);
       setProjects(baseRequests[3]);
@@ -1674,6 +1903,10 @@ export default function App() {
       setTasks(baseRequests[10]);
       setPrintOrders(baseRequests[11]);
       setPrintAlerts(baseRequests[12]);
+      setDriveStatus(baseRequests[13] || { configured: false, mode: null });
+      if (baseRequests[14]?.rbac) {
+        setRbacState(baseRequests[14].rbac);
+      }
 
       if (canViewFinance) {
         const [financeRows, financeTotals, investmentRows, billingRows, revSummary] = await Promise.all([
@@ -1724,6 +1957,16 @@ export default function App() {
   useEffect(() => {
     refreshAll(true);
   }, [requestRole, role, selectedCompany, token]);
+
+  useEffect(() => {
+    if (
+      selectedCompany !== "all" &&
+      companies.length > 0 &&
+      !companies.some((c) => String(c.id) === String(selectedCompany))
+    ) {
+      setSelectedCompany(isAdmin ? "all" : String(user?.companyId || "all"));
+    }
+  }, [companies, selectedCompany]);
 
   useEffect(() => {
     if (!token) {
@@ -1844,7 +2087,19 @@ export default function App() {
   }, [projectRows, projectSearch]);
 
   const restrictedFinance = !canViewFinance;
-  const canManageTasks = role === "admin" || role === "manager";
+  const canManageTasks =
+    role === "admin" ||
+    role === "manager" ||
+    Boolean(user?.canAssignTasks) ||
+    Boolean(currentStaffMember?.canAssignTasks);
+  const taskAlerts = useMemo(
+    () => computeTaskAlerts(tasks, currentStaffMember, canManageTasks),
+    [tasks, currentStaffMember, canManageTasks]
+  );
+  const myTaskReminders = useMemo(
+    () => taskAlerts.filter((a) => a.id.startsWith("TASK-OVERDUE-") || a.id.startsWith("TASK-DUE-") || a.id.startsWith("TASK-NEW-")),
+    [taskAlerts]
+  );
   const filteredInventory = useMemo(() => {
     const query = inventorySearch.trim().toLowerCase();
     if (!query) {
@@ -2071,6 +2326,8 @@ export default function App() {
   useEffect(() => {
     if (!canManageTasks && !["employee-home", "today", "data-sheet", "my-tasks", "over-due", "urgent"].includes(taskView)) {
       setTaskView("employee-home");
+    } else if (canManageTasks && !["add", "board", "my-tasks", "data", "worksheet"].includes(taskView)) {
+      setTaskView("board");
     }
   }, [canManageTasks, taskView]);
 
@@ -2127,85 +2384,8 @@ export default function App() {
   }
 
   function printBill(bill) {
-    const company = companies.find((entry) => Number(entry.id) === Number(bill.companyId));
-    const invoiceWindow = window.open("", "_blank", "width=900,height=700");
-    if (!invoiceWindow || !company) return;
-
-    const rows = (bill.lineItems || [])
-      .map(
-        (item, index) => `
-          <tr>
-            <td>${index + 1}</td>
-            <td>${item.description || ""}</td>
-            <td>${item.qty || 0}</td>
-            <td>${currency(item.price || 0)}</td>
-            <td>${currency(item.total || 0)}</td>
-          </tr>
-        `
-      )
-      .join("");
-
-    invoiceWindow.document.write(`
-      <html>
-        <head>
-          <title>Invoice ${bill.invoiceNumber}</title>
-          <style>
-            body { font-family: Arial, sans-serif; padding: 32px; color: #1d1b16; }
-            .head { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:24px; }
-            .company { max-width: 45%; }
-            .company h1 { margin:0 0 8px; font-size:28px; }
-            .muted { color:#655d50; line-height:1.6; }
-            .badge { padding:6px 10px; border:1px solid #d6c6b5; border-radius:999px; font-size:12px; }
-            .grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:24px; }
-            table { width:100%; border-collapse:collapse; margin-bottom:24px; }
-            th, td { border-bottom:1px solid #ddd; padding:10px; text-align:left; }
-            .totals { margin-left:auto; width:320px; }
-            .totals div { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid #eee; }
-            .footer { margin-top:24px; }
-          </style>
-        </head>
-        <body>
-          <div class="head">
-            <div class="company">
-              <h1>${company.name}</h1>
-              <div class="muted">${company.address || ""}<br/>${company.phone || ""}<br/>${company.email || ""}</div>
-            </div>
-            <div>
-              <div class="badge">INVOICE</div>
-              <div class="muted" style="margin-top:12px;">Invoice # ${bill.invoiceNumber}<br/>Invoice Date: ${bill.invoiceDate}<br/>Due Date: ${bill.dueDate || "-"}</div>
-            </div>
-          </div>
-          <div class="grid">
-            <div>
-              <strong>Bill To</strong>
-              <div class="muted">${bill.customerName || ""}<br/>${bill.customerAddress || ""}<br/>${bill.customerPhone || ""}</div>
-            </div>
-            <div>
-              <strong>Payment Method</strong>
-              <div class="muted">${bill.paymentMethod || "Bank / UPI"}<br/>Bank: ${company.bankName || ""}<br/>A/C: ${company.accountNumber || ""}<br/>IFSC: ${company.ifsc || ""}<br/>UPI: ${company.upiId || ""}</div>
-            </div>
-          </div>
-          <table>
-            <thead>
-              <tr><th>No</th><th>Description</th><th>Qty</th><th>Price</th><th>Total</th></tr>
-            </thead>
-            <tbody>${rows}</tbody>
-          </table>
-          <div class="totals">
-            <div><span>Sub Total</span><strong>${currency(bill.subtotal)}</strong></div>
-            <div><span>Discount</span><strong>${currency(bill.discount || 0)}</strong></div>
-            <div><span>Paid</span><strong>${currency(bill.paidAmount || 0)}</strong></div>
-            <div><span>Balance Due</span><strong>${currency(bill.balanceDue)}</strong></div>
-          </div>
-          <div class="footer muted">
-            ${bill.description || "Thank you for your business."}
-          </div>
-        </body>
-      </html>
-    `);
-    invoiceWindow.document.close();
-    invoiceWindow.focus();
-    invoiceWindow.print();
+    const company = resolveCompanyForBill(bill, companies, selectedCompanyInfo);
+    openInvoicePdf(bill, company);
   }
 
   const handleLogin = (data) => {
@@ -2243,9 +2423,7 @@ export default function App() {
       const response = await fetch(`${API_URL}/admin/export`, {
         headers: {
           Authorization: `Bearer ${token}`,
-          "x-role": requestRole,
-          "x-company-id": selectedCompany,
-          "x-user-email": user?.email || ""
+          "x-company-id": selectedCompany
         }
       });
       if (!response.ok) throw new Error("Export failed");
@@ -2292,7 +2470,44 @@ export default function App() {
     }
   };
 
+  function renderTaskChecklist(task, canToggle) {
+    const steps = Array.isArray(task.checklist) ? task.checklist : [];
+    if (!steps.length) return null;
+    const doneCount = steps.filter((step) => step.done).length;
+    const pct = Math.round((doneCount / steps.length) * 100);
+
+    return (
+      <div className="task-checklist-box">
+        <div className="task-checklist-head">
+          <span>Checklist Progress</span>
+          <span>{doneCount}/{steps.length} ({pct}%)</span>
+        </div>
+        <div className="task-progress-track">
+          <div className={`task-progress-fill ${pct === 100 ? "complete" : ""}`} style={{ width: `${pct}%` }} />
+        </div>
+        {steps.map((step) => (
+          <label key={step.id} className={`task-check-item ${step.done ? "done" : ""}`}>
+            <input
+              type="checkbox"
+              checked={Boolean(step.done)}
+              disabled={!canToggle || task.status === "done"}
+              onChange={() => {
+                const nextChecklist = steps.map((entry) =>
+                  entry.id === step.id ? { ...entry, done: !entry.done } : entry
+                );
+                handleAction("PUT", `/tasks/${task.id}`, { checklist: nextChecklist });
+              }}
+            />
+            <span>{step.text}</span>
+          </label>
+        ))}
+      </div>
+    );
+  }
+
   function renderEmployeeTaskCard(task) {
+    const steps = Array.isArray(task.checklist) ? task.checklist : [];
+    const allStepsDone = steps.length > 0 && steps.every((s) => s.done);
     return (
       <article key={task.id} className="task-card">
         <div className="task-card-top">
@@ -2300,11 +2515,13 @@ export default function App() {
           <span className={`task-priority task-priority-${String(task.priority).toLowerCase()}`}>{task.priority}</span>
         </div>
         <p className="task-meta">Staff: {task.assigneeNames || task.assigneeName || "Unassigned"}</p>
+        {task.assignedBy ? <p className="task-meta">Assigned By: {task.assignedBy}</p> : null}
         <p className="task-meta">Project: {task.projectName || "No project linked"}</p>
         <p className="task-meta">Status: {task.status}</p>
         <p className="task-meta">Start: {task.startDate || "Not set"}</p>
         <p className="task-meta">Due: {task.dueDate || "No due date"}</p>
         <p className="task-copy">{task.description || "No description provided."}</p>
+        {renderTaskChecklist(task, true)}
         <div className="task-card-actions">
           <button
             type="button"
@@ -2312,7 +2529,7 @@ export default function App() {
             disabled={task.status !== "todo"}
             onClick={() => handleAction("PUT", `/tasks/${task.id}`, { status: "in-progress" })}
           >
-            In Progress
+            ▶ Start
           </button>
           <button
             type="button"
@@ -2320,11 +2537,11 @@ export default function App() {
             disabled={!["in-progress", "review"].includes(task.status)}
             onClick={() => handleAction("PUT", `/tasks/${task.id}`, { status: "review" })}
           >
-            Review
+            {allStepsDone ? "✓ Submit for Review" : "Send to Review"}
           </button>
         </div>
-        {task.status === "review" ? <p className="task-meta">Waiting for admin approval.</p> : null}
-        {task.status === "done" ? <p className="task-meta">Approved complete.</p> : null}
+        {task.status === "review" ? <p className="task-meta">Waiting for admin/manager approval.</p> : null}
+        {task.status === "done" ? <p className="task-meta">✅ Approved complete.</p> : null}
       </article>
     );
   }
@@ -2440,10 +2657,14 @@ export default function App() {
               className="btn-secondary"
               style={{ padding: "6px 10px", fontSize: "14px", position: "relative" }}
               onClick={() => setIsNotificationCenterOpen(true)}
-              title="Notifications"
+              title="Notifications & Task Reminders"
             >
               🔔
-              <span className="notification-badge-dot" />
+              {taskAlerts.length > 0 ? (
+                <span className="bell-count-badge">{taskAlerts.length}</span>
+              ) : (
+                <span className="notification-badge-dot" />
+              )}
             </button>
 
             <div className="company-selector-pill">
@@ -2485,7 +2706,50 @@ export default function App() {
           inventory={inventory}
           billing={billing}
           accounting={finance}
+          tasks={tasks}
+          currentStaffMember={currentStaffMember}
+          canManageTasks={canManageTasks}
+          onNavigateSection={(sectionId) => {
+            setActiveSection(sectionId);
+            if (sectionId === "tasks") {
+              setTaskView(canManageTasks ? "board" : "my-tasks");
+            }
+          }}
         />
+
+        {!reminderDismissed && myTaskReminders.length > 0 && activeSection !== "tasks" ? (
+          <div className={`task-reminder-banner ${myTaskReminders.some((r) => r.type === "danger") ? "urgent" : ""}`}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <strong>
+                {myTaskReminders.some((r) => r.type === "danger") ? "🔥 Task Reminder:" : "📌 Assigned Tasks:"}
+              </strong>
+              <span>
+                You have <strong>{myTaskReminders.length}</strong> active task reminder{myTaskReminders.length === 1 ? "" : "s"} ({myTaskReminders[0].title}).
+              </span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ minHeight: "32px", padding: "6px 12px", fontSize: "12.5px" }}
+                onClick={() => {
+                  setActiveSection("tasks");
+                  setTaskView("my-tasks");
+                }}
+              >
+                Open My Tasks →
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setReminderDismissed(true)}
+                title="Dismiss reminder"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {message ? <div className="alert">{message}</div> : null}
 
@@ -2612,7 +2876,29 @@ export default function App() {
         ) : null}
 
         {activeSection === "projects" ? (
-          <SectionCard title="Project Vault" kicker="Simple project document">
+          <SectionCard title="Project Vault" kicker="Cloudflare R2 + Google Drive Auto-Save">
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                flexWrap: "wrap",
+                padding: "10px 14px",
+                marginBottom: "16px",
+                borderRadius: "10px",
+                background: driveStatus.configured ? "#f0fdf4" : "#f8fafc",
+                border: `1px solid ${driveStatus.configured ? "#bbf7d0" : "#e2e8f0"}`,
+                fontSize: "12.5px",
+                color: driveStatus.configured ? "#166534" : "#475569"
+              }}
+            >
+              <span>
+                {driveStatus.configured
+                  ? "☁️ Google Drive Auto-Save is ACTIVE — every new project & uploaded file is automatically saved into a Google Drive folder (+ Cloudflare R2)."
+                  : "☁️ Google Drive Auto-Save is ready — direct uploads currently save to Cloudflare R2 / DB. Add GOOGLE_DRIVE_* keys in Vercel to auto-save directly into your Google Drive folder."}
+              </span>
+            </div>
             <form
               className="project-form"
               onSubmit={async (event) => {
@@ -2620,6 +2906,7 @@ export default function App() {
                 const formData = new FormData(event.target);
                 const data = {
                   projectName: formData.get("projectName"),
+                  googleDriveUrl: String(formData.get("googleDriveUrl") || "").trim(),
                   projectDetails: formData.get("projectDetails"),
                   projectCode: formData.get("projectCode"),
                   usedComponents: parseList(formData.get("usedComponents")),
@@ -2636,6 +2923,15 @@ export default function App() {
               <div className="project-form-section">
                 <p className="kicker">Project Name</p>
                 <input name="projectName" placeholder="Project name" required />
+                <p className="kicker" style={{ marginTop: "8px" }}>Extra Google Drive Link (Optional — for very large files/videos)</p>
+                <input
+                  name="googleDriveUrl"
+                  type="url"
+                  placeholder="https://drive.google.com/drive/folders/..."
+                />
+                <small style={{ color: "var(--muted)", fontSize: "12px" }}>
+                  Leave blank to auto-create a Google Drive folder when Drive Auto-Save is enabled, or paste your own Drive link for huge files.
+                </small>
               </div>
 
               <div className="project-form-section">
@@ -2728,7 +3024,24 @@ export default function App() {
                 ...(showCompanyColumn ? [{ key: "companyName", label: "Company", editable: false }] : []),
                 { key: "projectName", label: "Project" },
                 { key: "usedComponentsText", label: "Used Components", editable: false },
-                { key: "fileCount", label: "Files", editable: false }
+                { key: "fileCount", label: "R2 Files", editable: false },
+                {
+                  key: "googleDriveUrl",
+                  label: "Google Drive",
+                  render: (row) =>
+                    row.googleDriveUrl && /^https?:\/\//i.test(row.googleDriveUrl) ? (
+                      <a
+                        href={row.googleDriveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="component-name-link"
+                      >
+                        📁 Open Drive ↗
+                      </a>
+                    ) : (
+                      <span style={{ color: "var(--muted)" }}>—</span>
+                    )
+                }
               ]}
               rows={filteredProjectRows}
               canEdit={role !== "technician"} canDelete={isAdmin}
@@ -2757,9 +3070,24 @@ export default function App() {
                       <p>{project.usedComponentsText || "No component detail added yet."}</p>
                     </div>
                     <div className="project-block">
-                      <strong>Files</strong>
+                      <strong>Files (Cloudflare R2)</strong>
                       <p>{project.fileCount} attachment(s)</p>
                     </div>
+                    {project.googleDriveUrl && /^https?:\/\//i.test(project.googleDriveUrl) ? (
+                      <div className="project-block">
+                        <strong>Google Drive</strong>
+                        <p>
+                          <a
+                            href={project.googleDriveUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="component-name-link"
+                          >
+                            📁 Open Drive Folder ↗
+                          </a>
+                        </p>
+                      </div>
+                    ) : null}
                     <div className="project-block">
                       <strong>Saved On</strong>
                       <p>{new Date(project.createdAt).toLocaleDateString("en-IN")}</p>
@@ -2830,7 +3158,7 @@ export default function App() {
                 </div>
 
                 <div className="project-document-section">
-                  <strong>Project Files</strong>
+                  <strong>Project Files (Cloudflare R2)</strong>
                   {selectedProject.projectFiles?.length ? (
                     <div className="project-file-list">
                       {selectedProject.projectFiles.map((file, index) => (
@@ -2842,6 +3170,44 @@ export default function App() {
                   ) : (
                     <p>No extra files uploaded.</p>
                   )}
+                </div>
+
+                <div className="project-document-section">
+                  <strong>Google Drive Folder / Auto-Sync</strong>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", marginTop: "8px" }}>
+                    {selectedProject.googleDriveUrl && /^https?:\/\//i.test(selectedProject.googleDriveUrl) ? (
+                      <a
+                        href={selectedProject.googleDriveUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-secondary"
+                        style={{ textDecoration: "none" }}
+                      >
+                        📁 Open Google Drive Folder ↗
+                      </a>
+                    ) : (
+                      <span style={{ color: "var(--muted)", fontSize: "13px" }}>No Google Drive folder linked yet.</span>
+                    )}
+                    {driveStatus.configured ? (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={() => handleAction("POST", `/projects/${selectedProject.id}/sync-drive`)}
+                      >
+                        ☁️ {selectedProject.driveSyncedAt ? "Re-sync to Google Drive" : "Sync to Google Drive"}
+                      </button>
+                    ) : null}
+                  </div>
+                  {selectedProject.driveSyncedAt ? (
+                    <small style={{ display: "block", marginTop: "6px", color: "#15803d" }}>
+                      ✓ Synced to Google Drive on {new Date(selectedProject.driveSyncedAt).toLocaleString("en-IN")}
+                    </small>
+                  ) : null}
+                  {selectedProject.driveSyncError ? (
+                    <small style={{ display: "block", marginTop: "6px", color: "#b91c1c" }}>
+                      ⚠️ Last Drive sync error: {selectedProject.driveSyncError}
+                    </small>
+                  ) : null}
                 </div>
               </article>
             ) : null}
@@ -2865,8 +3231,14 @@ export default function App() {
                 setSelectedIdeaFiles([]);
               }}
             >
-              <input name="title" placeholder="Idea title" required />
-              <textarea name="details" placeholder="Idea details and explanation" className="wide" rows="3" />
+              <div className="form-group wide">
+                <label>Idea Title *</label>
+                <input name="title" placeholder="e.g. Autonomous Line Follower Kit v2" required />
+              </div>
+              <div className="form-group wide">
+                <label>Idea Details & Explanation</label>
+                <textarea name="details" placeholder="Describe the concept, hardware, or scope..." rows="3" />
+              </div>
               <label className="upload-box wide">
                 <span>Upload idea details</span>
                 <small>Supporting documents and images</small>
@@ -3262,39 +3634,73 @@ export default function App() {
                     event.target.reset();
                   }}
                 >
-                  <input name="fullName" placeholder="Full name" required />
-                  <input name="email" type="email" placeholder="Email" required />
-                  <input name="phone" type="tel" placeholder="Phone number" required />
-                  <input name="password" type="password" placeholder="Login password" required />
-                  <select name="role" defaultValue="technician">
-                    {teamRoleOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                  <select name="staffCategory" defaultValue="Trainer">
-                    {employeeCategoryOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                  <select name="secondaryCompanyId" defaultValue="">
-                    <option value="">No extra company access</option>
-                    {companies.map((company) => (
-                      <option key={company.id} value={company.id}>{company.name}</option>
-                    ))}
-                  </select>
-                  {isAdmin ? (
-                    <select name="companyId" required defaultValue="">
-                      <option value="" disabled>Select company</option>
+                  <div className="form-group">
+                    <label>Full Name *</label>
+                    <input name="fullName" placeholder="Employee full name" required />
+                  </div>
+                  <div className="form-group">
+                    <label>Email *</label>
+                    <input name="email" type="email" placeholder="name@company.com" required />
+                  </div>
+                  <div className="form-group">
+                    <label>Phone Number *</label>
+                    <input name="phone" type="tel" placeholder="+91 98765 43210" required />
+                  </div>
+                  <div className="form-group">
+                    <label>Login Password *</label>
+                    <input name="password" type="password" placeholder="Min 8 characters" required />
+                  </div>
+                  <div className="form-group">
+                    <label>System Role</label>
+                    <select name="role" defaultValue="technician">
+                      {teamRoleOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Staff Category</label>
+                    <select name="staffCategory" defaultValue="Trainer">
+                      {employeeCategoryOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Extra Company Access</label>
+                    <select name="secondaryCompanyId" defaultValue="">
+                      <option value="">No extra company access</option>
                       {companies.map((company) => (
                         <option key={company.id} value={company.id}>{company.name}</option>
                       ))}
                     </select>
+                  </div>
+                  {isAdmin ? (
+                    <div className="form-group">
+                      <label>Primary Company *</label>
+                      <select name="companyId" required defaultValue="">
+                        <option value="" disabled>Select company</option>
+                        {companies.map((company) => (
+                          <option key={company.id} value={company.id}>{company.name}</option>
+                        ))}
+                      </select>
+                    </div>
                   ) : null}
-                  <input name="dailyWage" type="number" placeholder="Per Day Wage" required />
+                  <div className="form-group">
+                    <label>Per Day Wage (₹) *</label>
+                    <input name="dailyWage" type="number" placeholder="Daily wage amount" required />
+                  </div>
+                  <div className="form-group">
+                    <label>Task Assign Access (Admin Permission)</label>
+                    <select name="canAssignTasks" defaultValue="false">
+                      <option value="false">No (Standard Staff)</option>
+                      <option value="true">Yes (Can Assign Tasks)</option>
+                    </select>
+                  </div>
                   <button type="submit">Add Staff</button>
                 </form>
               ) : (
@@ -3316,6 +3722,24 @@ export default function App() {
                         label: "Extra Access",
                         options: [{ value: "", label: "No extra access" }, ...companies.map((company) => ({ value: String(company.id), label: company.name }))],
                         render: (row) => row.secondaryCompanyName || "No extra access"
+                      }
+                    ]
+                    : []),
+                  ...(isAdmin
+                    ? [
+                      {
+                        key: "canAssignTasks",
+                        label: "Task Assign Access",
+                        options: [
+                          { value: "false", label: "No" },
+                          { value: "true", label: "Yes (Can Assign)" }
+                        ],
+                        render: (row) =>
+                          row.role === "admin" || row.role === "manager" || row.canAssignTasks ? (
+                            <span className="inv-badge badge-ok">✓ Can Assign</span>
+                          ) : (
+                            <span style={{ color: "var(--muted)" }}>—</span>
+                          )
                       }
                     ]
                     : []),
@@ -3459,6 +3883,12 @@ export default function App() {
                   </div>
                 </div>
 
+                <MonthlyAttendanceSummary
+                  selectedCompany={selectedCompany}
+                  canManagePeople={canManagePeople}
+                  refreshKey={staffTracking.attendance.length + (todayAttendanceRecord?.checkOut ? 1 : 0)}
+                />
+
                 <DataTable
                   columns={[
                     ...(showCompanyColumn ? [{ key: "companyName", label: "Company", editable: false }] : []),
@@ -3492,19 +3922,34 @@ export default function App() {
                     event.target.reset();
                   }}
                 >
-                  {canManagePeople ? (
-                    <StaffSelect name="staffId" team={team} />
-                  ) : (
-                    <input value={currentStaffName} readOnly />
-                  )}
-                  <input name="topic" placeholder="Topic" required />
-                  <select name="priority" defaultValue="Medium">
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
-                  </select>
-                  <input name="question" placeholder="Question" className="wide" required />
-                  <input name="response" placeholder="Response / resolution" className="wide" />
+                  <div className="form-group">
+                    <label>Staff Member</label>
+                    {canManagePeople ? (
+                      <StaffSelect name="staffId" team={team} />
+                    ) : (
+                      <input value={currentStaffName} readOnly />
+                    )}
+                  </div>
+                  <div className="form-group">
+                    <label>Topic *</label>
+                    <input name="topic" placeholder="e.g. ESP32 Wiring / PCB" required />
+                  </div>
+                  <div className="form-group">
+                    <label>Priority</label>
+                    <select name="priority" defaultValue="Medium">
+                      <option value="Low">Low</option>
+                      <option value="Medium">Medium</option>
+                      <option value="High">High</option>
+                    </select>
+                  </div>
+                  <div className="form-group wide">
+                    <label>Question *</label>
+                    <input name="question" placeholder="Describe the technical doubt" required />
+                  </div>
+                  <div className="form-group wide">
+                    <label>Response / Resolution</label>
+                    <input name="response" placeholder="Resolution note (optional)" />
+                  </div>
                   <button type="submit">Add Doubt</button>
                 </form>
 
@@ -3539,15 +3984,30 @@ export default function App() {
                     event.target.reset();
                   }}
                 >
-                  {canManagePeople ? (
-                    <StaffSelect name="staffId" team={team} />
-                  ) : (
-                    <input value={currentStaffName} readOnly />
-                  )}
-                  <input name="complaintType" placeholder="Complaint type" required />
-                  <input name="subject" placeholder="Subject" required />
-                  <input name="description" placeholder="Description" className="wide" required />
-                  <input name="resolution" placeholder="Resolution / manager note" className="wide" />
+                  <div className="form-group">
+                    <label>Staff Member</label>
+                    {canManagePeople ? (
+                      <StaffSelect name="staffId" team={team} />
+                    ) : (
+                      <input value={currentStaffName} readOnly />
+                    )}
+                  </div>
+                  <div className="form-group">
+                    <label>Complaint Type *</label>
+                    <input name="complaintType" placeholder="e.g. Equipment / Process" required />
+                  </div>
+                  <div className="form-group wide">
+                    <label>Subject *</label>
+                    <input name="subject" placeholder="Short summary" required />
+                  </div>
+                  <div className="form-group wide">
+                    <label>Description *</label>
+                    <input name="description" placeholder="Detailed description" required />
+                  </div>
+                  <div className="form-group wide">
+                    <label>Resolution / Manager Note</label>
+                    <input name="resolution" placeholder="Resolution or follow-up note (optional)" />
+                  </div>
                   <button type="submit">Add Complaint</button>
                 </form>
 
@@ -3632,8 +4092,9 @@ export default function App() {
               {canManageTasks ? (
                 <div className="task-topbar">
                   {[
-                    ["add", "Add Task"],
                     ["board", "Board"],
+                    ["add", "+ Assign Task"],
+                    ["my-tasks", `My Tasks (${employeeTaskViews.myTasks.length})`],
                     ["data", "Task Data"],
                     ["worksheet", "Employee Worksheet"]
                   ].map(([key, label]) => (
@@ -3748,7 +4209,16 @@ export default function App() {
                       <textarea name="description" placeholder="Task description" className="task-description-area" required />
                     </div>
 
-                    <button type="submit" style={{ gridColumn: "1 / -1" }}>Create Task</button>
+                    <div className="form-group wide">
+                      <label>Task Checklist / Steps (Optional — one step per line, staff can tick each step as done)</label>
+                      <textarea
+                        name="checklistText"
+                        rows={4}
+                        placeholder={"Circuit design & schematic\nComponent soldering & assembly\nFirmware upload & testing\nFinal QC & packing"}
+                      />
+                    </div>
+
+                    <button type="submit" style={{ gridColumn: "1 / -1" }}>Create & Assign Task</button>
                   </div>
                 </form>
               ) : null}
@@ -3775,18 +4245,20 @@ export default function App() {
                                 <span className={`task-priority task-priority-${String(task.priority).toLowerCase()}`}>{task.priority}</span>
                               </div>
                               <p className="task-meta">Staff: {task.assigneeNames || task.assigneeName || "Unassigned"}</p>
+                              {task.assignedBy ? <p className="task-meta">Assigned By: {task.assignedBy}</p> : null}
                               <p className="task-meta">Project: {task.projectName || "No project linked"}</p>
                               <p className="task-meta">Start: {task.startDate || "Not set"}</p>
                               <p className="task-meta">Due: {task.dueDate || "No due date"}</p>
                               <p className="task-copy">{task.description || "No description provided."}</p>
-                              {statusKey === "review" && isAdmin ? (
+                              {renderTaskChecklist(task, true)}
+                              {statusKey === "review" && (isAdmin || canManageTasks) ? (
                                 <div className="task-card-actions">
                                   <button
                                     type="button"
                                     className="save-row-btn"
                                     onClick={() => handleAction("PUT", `/tasks/${task.id}`, { status: "done" })}
                                   >
-                                    Approve Complete
+                                    ✓ Approve Complete
                                   </button>
                                 </div>
                               ) : null}
@@ -3932,12 +4404,12 @@ export default function App() {
                 </section>
               ) : null}
 
-              {!canManageTasks && taskView === "my-tasks" ? (
+              {taskView === "my-tasks" ? (
                 <section className="analytics-card">
                   <div className="analytics-card-head">
                     <div>
                       <p className="kicker">My Tasks</p>
-                      <h3>Assigned Works</h3>
+                      <h3>Assigned Works (Tick steps as you finish)</h3>
                     </div>
                   </div>
                   <div className="employee-task-grid">
@@ -3999,6 +4471,20 @@ export default function App() {
             API_URL={API_URL}
             handleAction={handleAction}
             SectionCard={SectionCard}
+            initialTab={initialUrlState.tab || "company"}
+            driveOAuthNotice={initialUrlState.driveNotice}
+          />
+        ) : null}
+
+        {activeSection === "companies" && isAdmin ? (
+          <CompaniesSection
+            companies={allCompanies}
+            onCreate={(data) => handleAction("POST", "/companies", data)}
+            onUpdate={(id, data) => handleAction("PUT", `/companies/${id}`, data)}
+            onArchive={(id) => handleAction("POST", `/companies/${id}/archive`)}
+            onRestore={(id) => handleAction("POST", `/companies/${id}/restore`)}
+            onDelete={(id) => handleAction("DELETE", `/companies/${id}`)}
+            onCheckUsage={(id) => api(`/companies/${id}/usage`)}
           />
         ) : null}
 
