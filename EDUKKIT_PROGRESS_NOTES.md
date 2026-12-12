@@ -1,59 +1,58 @@
 # EDUKKIT ERP – Session Progress & Resume Notes
 
-**Last updated:** 2026-12-12  
-**Active branch:** `erp-upgrade` (live production is still `main` at `6a9fe6e`; never push directly to `main`).
+**Last updated:** 2026-12-13  
+**Production (`main`):** PR #1 merged `erp-upgrade` → `main` (includes up to commit `2bfc3d2`) — **LIVE** on `https://jk-enterprises-client-v8pa.vercel.app/`  
+**Work branch (`erp-upgrade`):** Clean working tree (keep `erp-upgrade` for all future Stage 2+ development; never push directly to `main`).
 
 ---
 
-## 1. Completed So Far
+## 1. Completed & Merged to Production (`main`)
 
-### Code & Docs (on local `erp-upgrade`)
-- Synced `erp-upgrade` with GitHub (`b5bd6f8`) and verified full Phase 0 + Qisa Cafe removal.
-- Removed hardcoded bank account, IFSC, UPI ID, and phone details from `seedData` in `server/src/data/store.js` and `server/src/resetDb.js`, with regression test in `server/test/security.test.js` (`f516c87`).
-- Verified locally: **103 / 103** server tests pass (`cd server && npm test`) and clean Vite build (`cd client && npx vite build`).
-- Read the full **EDUKKIT ERP – COMPLETE COMPANY MANAGEMENT SYSTEM UPGRADE** specification and drafted **[EDUKKIT_PHASE_A_DESIGN.md](EDUKKIT_PHASE_A_DESIGN.md)** (`59e6785`) covering 19 Postgres tables, Dynamic RBAC, append-only Audit Log, Settings/Retention/Backups, S7/S8 fixes, migration order, and rollback plan (awaiting owner approval).
-- Updated `EDUKKIT_DEPLOYMENT_GUIDE.md` with verified `erms_db` schema (`id integer`, `data jsonb`) and `grant all on table public.erms_db to service_role;`.
+### Security & Infrastructure (Phase 0 + Staging)
+- Signed 7-day HMAC session tokens, `scrypt` hashed passwords (automatic legacy migration), locked-down routes, manager→admin escalation fix, soft-deleted staff login lock, backup validation (`server/src/security/*`).
+- Staging Supabase (`erms-staging`) + Vercel Preview/Production env separation + `SESSION_SECRET` + `GOOGLE_DRIVE_CLIENT_ID` & `GOOGLE_DRIVE_CLIENT_SECRET` configured on both Preview & Production.
+- Seed data hygiene: removed hardcoded bank/UPI/phone details from `seedData`.
 
-### Infrastructure & Staging (Vercel + Supabase)
-- Separated all 7 existing live Vercel Environment Variables (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, 5 `CLOUDFLARE_R2_*`) to **Production only** (removed from Preview so Preview never touches live data).
-- Added `SESSION_SECRET` to both **Production** and **Preview** in Vercel.
-- Verified live Supabase (`erms3-backend`) `erms_db` table columns: `id (integer)`, `data (jsonb)`.
-- Created staging Supabase project **`erms-staging`**, created `public.erms_db` with RLS enabled and `grant all on table public.erms_db to service_role;`.
-- Added `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `ADMIN_INITIAL_PASSWORD` for `erms-staging` to Vercel **Preview only**.
-- Redeployed `erp-upgrade` Preview (`https://jk-enterprises-client-v8pa-git-erp-upgrade-jabir-s-projects2.vercel.app`) — **Ready**, and **admin login (`owner@jkcompy.local`) succeeded on real staging Supabase!**
+### Billing, UI Polish & Branding
+- Fixed `+ New Invoice` blank screen, double stock deduction, Draft invoice side effects, shipping & tax defaults.
+- Official trimmed **EDUKKIT** gradient logo (`40mm × 31mm` / `114px × 90px` + auto-trim on upload + **Reset to Default Logo** button) & exact reference A4 invoice PDF layout (`SUB-TOTAL`, `DISCOUNT`, `Total`, `PAYMENT METHOD` fields).
+- Modernized component search dropdown (`.product-search-dropdown-menu`) in Invoice Builder, JK Enterprises logo in sidebar/login/PWA, and full 16-section alignment & card/form polish.
+
+### Tasks, Attendance & Google Drive Cloud Integration
+- **Tasks:** Admin-delegated `canAssignTasks`, interactive step checklists with progress bars, notification bell badge & reminders.
+- **Staff Tracking → Attendance:** Added **Monthly Attendance Summary & Total Worked Hours** (`GET /api/staff-tracking/monthly-report`), Payable Units (`Full=1`, `3/4=0.75`, `Half=0.5`), technician privacy scope, and **Export Monthly CSV**.
+- **Google Drive Integration:** Interactive Gmail OAuth2 connect / switch / disconnect in **Settings → Backup & Restore**, automatic **`Edukkit ERP`** (`Projects`, `Backups`) folder creation, 1-click cloud database JSON backup, Project Vault auto-sync, and encrypted refresh tokens stripped from all API/export responses.
+
+### Stage 1 / Phase A Foundation (Commit `0670b96`)
+- Created `server/sql/001_phase_a_foundation.sql` (19 RLS-enabled Postgres tables) and `scripts/migrate-phase-a.mjs` (not yet executed on Supabase — ready when switching collections to Postgres tables).
+- Built Dynamic RBAC (`server/src/security/permissions.js`, `/api/rbac/*`), append-only Audit Logs (`auditLog.js`), User Activate/Deactivate, Company Module Toggles, System Preferences (configurable Recycle Bin retention + `POST /api/cron/purge-recycle-bin`), and Verified Backup History (`SHA-256`).
+- Moved browser-only data (`S8`: Customers, Payments, Stock Movements, Accounting Ledger) to server APIs (`/api/customers`, `/api/payments`, `/api/stock-movements`, `/api/accounting-ledger`) with optimistic concurrency (`409`) and the **Migrate Browser Data to Server** tool in Settings.
+- Verified after final code edit (`2bfc3d2`): `cd client && npx vite build` clean (`4.17s`), `cd server && npm test` **124 / 124 passed** across 24 suites (`0` failed).
 
 ---
 
-## 2. Exact Next Steps (Resume Here Tomorrow)
+## 2. Tomorrow's Checklist (Live Site Setup & Next Phase)
 
-### A. Finish Phase 0 Preview Verification
-1. **Get Vercel Protection Bypass Secret** (to fix `HTTP 401` on `/api/health` from terminal):
-   - Vercel → Project → **Settings → Deployment Protection → Protection Bypass for Automation → Add Secret** → copy secret.
-2. **Run read-only `live-check.mjs` from PowerShell:**
-   ```powershell
-   cd "C:\Users\MUHAMMED KAIF\Documents\jk-enterprises"
-   $env:VERCEL_PROTECTION_BYPASS="YOUR_BYPASS_SECRET"; $env:BASE_URL="https://jk-enterprises-client-v8pa-git-erp-upgrade-jabir-s-projects2.vercel.app"; $env:ADMIN_EMAIL="owner@jkcompy.local"; $env:ADMIN_PASSWORD="YOUR_STAGING_PASSWORD"; node scripts/live-check.mjs
-   ```
-   Confirm final line: **`ALL CHECKS PASSED`**.
-3. **Quick manual check in browser on Preview URL:**
-   - Settings → Backup → Export downloads a JSON file.
-   - Companies: verify Edukkit, 3D.Objex, MalluTechneer (no Qisa Cafe); add/archive/restore/delete "Test Co".
-   - Open Team, Billing, Accounting, Salary, Tasks, Projects, Components without errors.
+### A. Live Site Setup (`https://jk-enterprises-client-v8pa.vercel.app/`)
+1. **Log in as Admin** on the live URL (one-time re-login expected with new session tokens).
+2. **Settings → Company Profile (Edukkit):**
+   - Click **`↺ Reset to Default Logo`** if an older padded icon shows.
+   - Verify & save `Address`, `City`, `State`, `PIN Code`, `Bank Name`, `Account Number`, `IFSC`, `UPI ID`, `Email`.
+3. **Settings → Backup & Restore:**
+   - Click **`🔗 Connect Google Drive`**, choose your Gmail, allow Drive access, then test **`☁️ Backup to Google Drive Now`**.
+   - Click **`⬆️ Migrate Browser Data to Server`** on any device that has older `localStorage` customers/payments/stock logs.
+4. **Companies screen:** Delete or Archive `Qisa Cafe` if present.
+5. **Security Cleanup (GitHub & Keys):**
+   - Make `Muhammadkaif88/jk-enterprises` **Private** in GitHub Settings → General → Danger Zone.
+   - Add PR ruleset on `main`; change passwords of any accounts from earlier public git history and confirm Supabase/R2/Production `SESSION_SECRET` keys are rotated.
+6. *(Optional later)* Run `server/sql/001_phase_a_foundation.sql` in Supabase SQL Editor and test `scripts/migrate-phase-a.mjs --dry-run`.
 
-### B. Go Live with Phase 0
-4. **Take a LIVE Backup Export first** (`https://jk-enterprises-client-v8pa.vercel.app/` → Admin login → Settings → Backup → Export). Mandatory before merging.
-5. **Merge PR on GitHub:** `Pull requests → New pull request → base: main, compare: erp-upgrade → Create → Merge`.
-   *(Optional: push local `erp-upgrade` commits first if you want the seed-hygiene fix included in the PR.)*
-6. **Post-merge checks:**
-   - Log in again on live URL (one-time logout is expected).
-   - Run `live-check.mjs` against `https://jk-enterprises-client-v8pa.vercel.app`.
-   - Remove **Qisa Cafe** in live Companies screen (archive or delete).
-7. **Security cleanup:**
-   - Replace Production `SESSION_SECRET` with a fresh random string (the earlier terminal output appeared in a screenshot).
-   - Make GitHub repo **Private** + protect `main` with PR ruleset.
-   - Rotate leaked Supabase/Cloudflare R2 keys in Production and revoke old GitHub token.
-
-### C. Start Phase A (After Owner Approval)
-8. Review and approve **[EDUKKIT_PHASE_A_DESIGN.md](EDUKKIT_PHASE_A_DESIGN.md)**.
-9. Confirm the **top 3–4 priority modules for January** (CRM/Leads, Quotations/Billing, Products/Purchase/Stock/BOM, Workshops/Courses, Cash Flow/P&L).
-10. Begin Phase A Step A1 (Postgres SQL migrations on `erms-staging`, repositories, Dynamic RBAC).
+### B. Next Build Plan (Local `erp-upgrade`, after 1–2 months live run or whenever ready)
+- **Stage 2 — Hub 1 (`CRM & Production`):**
+  1. Leads & Sales Pipeline
+  2. Quotations & Proposals (PDF export + convert approved quote → Invoice)
+  3. Product Catalogue & BOM (Bill of Materials)
+  4. Purchase Orders (Request → Approval → PO → Goods Received → Inventory Stock IN)
+  5. Manufacturing Batch & Material Shortage Calculator
+- **Stage 3 — Hub 2 (`Workshops, Academy & Support`):** School/College Workshops, Courses & Students, Service & Maintenance Tickets.
+- **Stage 4:** Email Templates (server SMTP/Resend dispatch) + Financial Reports (Cash Flow, P&L).
