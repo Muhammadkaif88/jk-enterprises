@@ -118,16 +118,31 @@ export default function CompanyProfileWorkspace({
             </div>
             {isEditable ? (
               <div className="logo-upload-controls">
-                <label className="btn-secondary" style={{ cursor: "pointer", display: "inline-block" }}>
-                  📷 Upload Company Logo
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleLogoUpload}
-                    style={{ display: "none" }}
-                  />
-                </label>
-                <small className="muted-copy">Recommended: PNG or SVG with transparent background.</small>
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                  <label className="btn-secondary" style={{ cursor: "pointer", display: "inline-block" }}>
+                    📷 Upload Company Logo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoUpload}
+                      style={{ display: "none" }}
+                    />
+                  </label>
+                  {logoPreview ? (
+                    <button
+                      type="button"
+                      className="filter-btn"
+                      onClick={() => {
+                        setLocalLogoChanged(true);
+                        setLogoPreview("");
+                        handleChange("logo", "");
+                      }}
+                    >
+                      ↺ Reset to Default Logo
+                    </button>
+                  ) : null}
+                </div>
+                <small className="muted-copy">Recommended: PNG or SVG with transparent background (leave empty to use default crisp Edukkit logo).</small>
               </div>
             ) : null}
           </div>

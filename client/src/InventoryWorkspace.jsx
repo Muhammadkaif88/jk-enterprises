@@ -164,13 +164,14 @@ export default function InventoryWorkspace({
   const [stockActionNote, setStockActionNote] = useState("");
 
   // Server-backed Stock Movement History Logs
+  const scopedCompanyId = selectedCompany && selectedCompany !== "all" ? Number(selectedCompany) : null;
   const [stockLogs, setStockLogs] = useState([]);
 
   useEffect(() => {
     let active = true;
     const loadMovements = async () => {
       try {
-        const query = selectedCompanyInfo?.id ? `?companyId=${selectedCompanyInfo.id}` : "";
+        const query = scopedCompanyId ? `?companyId=${scopedCompanyId}` : "";
         const res = await authFetch(`${API_URL}/stock-movements${query}`);
         if (res.ok && active) {
           const rows = await res.json();
@@ -195,7 +196,7 @@ export default function InventoryWorkspace({
     return () => {
       active = false;
     };
-  }, [selectedCompanyInfo?.id]);
+  }, [scopedCompanyId]);
 
   const logMovement = (partId, partName, changeType, qtyChange, newQty, note = "") => {
     const entry = {
@@ -214,7 +215,7 @@ export default function InventoryWorkspace({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        companyId: selectedCompanyInfo?.id || 1,
+        companyId: scopedCompanyId || 1,
         inventoryItemId: String(partId || ""),
         itemName: partName,
         movementType: changeType,

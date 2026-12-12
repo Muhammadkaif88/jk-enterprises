@@ -247,8 +247,8 @@ export function buildInvoiceHtml(bill, company) {
       max-width: 55%;
     }
     .brand-logo-svg, .brand-logo-img {
-      width: 26mm;
-      height: 21mm;
+      width: 34mm;
+      height: 27mm;
       object-fit: contain;
       flex-shrink: 0;
       margin-top: 0.5mm;
