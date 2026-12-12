@@ -20,6 +20,7 @@ import { salaryRouter } from "./routes/salary.js";
 import { revenueSummaryRouter } from "./routes/revenueSummary.js";
 import { printOrdersRouter } from "./routes/printOrders.js";
 import masterDataRoutes from "./routes/masterData.js";
+import { googleDriveIntegrationRouter } from "./routes/googleDriveIntegration.js";
 import { readDb, writeDb, initDb, pendingWrites, consumeLegacyPasswordMigration } from "./data/store.js";
 import { requireAuthenticated } from "./middleware/rbac.js";
 
@@ -122,8 +123,8 @@ app.use(async (req, res, next) => {
   }
 });
 
-// Everything under /api needs a valid signed session token, except sign-in and sign-up.
-const PUBLIC_API_PATHS = new Set(["/api/auth/login", "/api/auth/register"]);
+// Everything under /api needs a valid signed session token, except sign-in, sign-up, and OAuth callbacks (verified by HMAC state).
+const PUBLIC_API_PATHS = new Set(["/api/auth/login", "/api/auth/register", "/api/integrations/google-drive/callback"]);
 app.use("/api", (req, res, next) => {
   if (PUBLIC_API_PATHS.has(req.originalUrl.split("?")[0])) {
     return next();
@@ -149,6 +150,7 @@ app.use("/api/salaries", salaryRouter);
 app.use("/api/revenue-summary", revenueSummaryRouter);
 app.use("/api/print-orders", printOrdersRouter);
 app.use("/api/master-data", masterDataRoutes);
+app.use("/api/integrations/google-drive", googleDriveIntegrationRouter);
 
 // Auto-cleanup function - runs every 24 hours
 async function runAutoCleanup() {

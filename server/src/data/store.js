@@ -531,9 +531,17 @@ function normalizeDb(data) {
     investorTransactions: (data.investorTransactions || seedData.investorTransactions || []).map(normalizeInvestorTransaction),
     salaries: (data.salaries || seedData.salaries || []).map(normalizeSalary),
     users,
-    masterData: data.masterData || seedData.masterData
+    masterData: data.masterData || seedData.masterData,
+    integrations: {
+      googleDrive: data.integrations?.googleDrive
+        ? { ...data.integrations.googleDrive }
+        : null
+    }
   };
 }
+
+import { sanitizeDbForExport } from "../security/sanitizeExport.js";
+export { sanitizeDbForExport };
 
 function pickLatestExistingPath(paths) {
   return paths
@@ -853,6 +861,13 @@ export function writeDb(data) {
     console.error("Error writing database:", err);
     throw err;
   }
+}
+
+export async function flushDbWrites() {
+  if (pendingWrites.length === 0) {
+    return;
+  }
+  await Promise.allSettled([...pendingWrites]);
 }
 
 export function nextId(items) {

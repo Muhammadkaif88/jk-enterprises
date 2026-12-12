@@ -24,7 +24,12 @@ projectsRouter.get("/", authorize("technician"), (req, res) => {
 });
 
 projectsRouter.get("/drive-status", authorize("technician"), (_req, res) => {
-  res.json(getGoogleDriveStatus());
+  const status = getGoogleDriveStatus(readDb());
+  res.json({
+    configured: status.configured,
+    mode: status.mode,
+    source: status.source
+  });
 });
 
 projectsRouter.post("/", authorize("technician"), async (req, res) => {
@@ -73,9 +78,9 @@ projectsRouter.post("/", authorize("technician"), async (req, res) => {
     createdAt: new Date().toISOString()
   };
 
-  if (isGoogleDriveConfigured()) {
+  if (isGoogleDriveConfigured(db)) {
     try {
-      const synced = await syncProjectToGoogleDrive(project);
+      const synced = await syncProjectToGoogleDrive(project, db);
       if (synced) {
         project.driveFolderId = synced.folderId;
         project.driveSyncedAt = synced.syncedAt;
@@ -139,18 +144,18 @@ projectsRouter.put("/:id", authorize("technician"), (req, res) => {
 });
 
 projectsRouter.post("/:id/sync-drive", authorize("technician"), async (req, res) => {
-  if (!isGoogleDriveConfigured()) {
+  const db = readDb();
+  if (!isGoogleDriveConfigured(db)) {
     return res.status(400).json({
-      message: "Google Drive auto-save is not configured yet. Add GOOGLE_DRIVE_* keys in Vercel Environment Variables."
+      message: "Google Drive auto-save is not connected yet. An admin can connect it in Settings -> Backup & Restore."
     });
   }
-  const db = readDb();
   const project = db.projects.find((entry) => entry.id === Number(req.params.id));
   if (!project || project.isDeleted) {
     return res.status(404).json({ message: "Project not found." });
   }
   try {
-    const synced = await syncProjectToGoogleDrive(project);
+    const synced = await syncProjectToGoogleDrive(project, db);
     project.driveFolderId = synced.folderId;
     project.driveSyncedAt = synced.syncedAt;
     project.driveSyncError = "";

@@ -1,12 +1,12 @@
 import { Router } from "express";
 import { authorize } from "../middleware/rbac.js";
-import { readDb, writeDb } from "../data/store.js";
+import { readDb, sanitizeDbForExport, writeDb } from "../data/store.js";
 
 export const adminRouter = Router();
 
 adminRouter.get("/export", authorize("admin"), (req, res) => {
   try {
-    const db = readDb();
+    const db = sanitizeDbForExport(readDb());
     res.setHeader("Content-Disposition", "attachment; filename=jk_compy_backup.json");
     res.setHeader("Content-Type", "application/json");
     res.send(JSON.stringify(db, null, 2));
@@ -36,7 +36,20 @@ adminRouter.post("/import", authorize("admin"), (req, res) => {
     if (!hasUsableAdmin) {
       return res.status(400).json({ message: "Invalid backup file: it has no approved admin account." });
     }
-    writeDb(data);
+    // Keep existing server-only OAuth credentials if restoring from a sanitized backup export.
+    const currentDb = readDb();
+    const existingDrive = currentDb.integrations?.googleDrive;
+    const nextData = { ...data };
+    if (existingDrive && (existingDrive.refreshTokenEncrypted || existingDrive.refreshToken)) {
+      const incomingDrive = nextData.integrations?.googleDrive;
+      if (!incomingDrive || (!incomingDrive.refreshTokenEncrypted && !incomingDrive.refreshToken)) {
+        nextData.integrations = {
+          ...(nextData.integrations || {}),
+          googleDrive: existingDrive
+        };
+      }
+    }
+    writeDb(nextData);
     res.json({ message: "Data imported successfully." });
   } catch (error) {
     res.status(500).json({ message: "Failed to import data: " + error.message });

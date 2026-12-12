@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { authFetch } from "./authFetch.js";
 import MasterDataWorkspace from "./MasterDataWorkspace";
 import CompanyProfileWorkspace from "./CompanyProfileWorkspace";
@@ -11,12 +11,99 @@ export default function SettingsWorkspace({
   isAdmin = false,
   API_URL = "/api",
   handleAction,
-  SectionCard
+  SectionCard,
+  initialTab = "company",
+  driveOAuthNotice = null
 }) {
-  const [activeTab, setActiveTab] = useState("company"); // 'company' | 'master-data' | 'users' | 'backup' | 'preferences'
+  const [activeTab, setActiveTab] = useState(initialTab || "company"); // 'company' | 'master-data' | 'users' | 'backup' | 'preferences'
   const [restoreFile, setRestoreFile] = useState(null);
   const [restoreMessage, setRestoreMessage] = useState("");
   const [isRestoring, setIsRestoring] = useState(false);
+
+  const [driveStatus, setDriveStatus] = useState(null);
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [driveFeedback, setDriveFeedback] = useState(() => {
+    if (!driveOAuthNotice) return "";
+    if (driveOAuthNotice.status === "connected") {
+      return "✅ Google Drive connected successfully! Project files and cloud backups will now save to this Gmail account.";
+    }
+    return `❌ Google Drive connection did not finish (${driveOAuthNotice.reason || "cancelled"}).`;
+  });
+
+  const loadDriveStatus = async () => {
+    if (!isAdmin && role !== "admin") return;
+    try {
+      const res = await authFetch(`${API_URL}/integrations/google-drive/status`);
+      if (res.ok) {
+        setDriveStatus(await res.json());
+      }
+    } catch {
+      // Keep UI resilient if status fetch fails temporarily
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === "backup" && (isAdmin || role === "admin")) {
+      loadDriveStatus();
+    }
+  }, [activeTab, API_URL, isAdmin, role]);
+
+  const handleConnectGoogleDrive = async () => {
+    setDriveBusy(true);
+    setDriveFeedback("");
+    try {
+      const res = await authFetch(`${API_URL}/integrations/google-drive/auth-url`);
+      const data = await res.json();
+      if (!res.ok || !data.authUrl) {
+        throw new Error(data.message || "Could not start Google Drive connection.");
+      }
+      window.location.assign(data.authUrl);
+    } catch (err) {
+      setDriveFeedback(`❌ ${err.message}`);
+      setDriveBusy(false);
+    }
+  };
+
+  const handleDisconnectGoogleDrive = async () => {
+    if (!window.confirm("Disconnect this Gmail account from Edukkit ERP Google Drive backup & project sync?")) {
+      return;
+    }
+    setDriveBusy(true);
+    setDriveFeedback("");
+    try {
+      const res = await authFetch(`${API_URL}/integrations/google-drive/disconnect`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Failed to disconnect Google Drive.");
+      }
+      if (data.status) setDriveStatus(data.status);
+      else await loadDriveStatus();
+      setDriveFeedback("Google Drive account disconnected. You can connect another Gmail anytime.");
+    } catch (err) {
+      setDriveFeedback(`❌ ${err.message}`);
+    } finally {
+      setDriveBusy(false);
+    }
+  };
+
+  const handleBackupToGoogleDrive = async () => {
+    setDriveBusy(true);
+    setDriveFeedback("");
+    try {
+      const res = await authFetch(`${API_URL}/integrations/google-drive/backup`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Google Drive backup failed.");
+      }
+      if (data.status) setDriveStatus(data.status);
+      else await loadDriveStatus();
+      setDriveFeedback(`✅ Uploaded ${data.fileName || "database backup"} to Google Drive!`);
+    } catch (err) {
+      setDriveFeedback(`❌ ${err.message}`);
+    } finally {
+      setDriveBusy(false);
+    }
+  };
 
   // Admin access check
   if (!isAdmin && role !== "admin") {
@@ -196,9 +283,134 @@ export default function SettingsWorkspace({
           {activeTab === "backup" && (
             <div className="settings-section-view">
               <div className="section-title-wrap">
-                <span className="radar-kicker">System Maintenance</span>
+                <span className="radar-kicker">System Maintenance & Cloud Sync</span>
                 <h2>💾 Backup & Restore</h2>
-                <p className="section-sub">Download backups and restore system data safely.</p>
+                <p className="section-sub">Connect a Google Drive account for cloud backups & Project Vault files, or download/restore JSON snapshots.</p>
+              </div>
+
+              {/* Google Drive Account Connection & Cloud Backup */}
+              <div className="drive-connect-card">
+                <div className="drive-connect-head">
+                  <div>
+                    <span className="radar-kicker">Google Drive Cloud Storage</span>
+                    <h3>☁️ Connected Gmail / Google Drive</h3>
+                    <p className="muted-copy">
+                      Automatically saves Project Vault files and full ERP JSON backups into <strong>Edukkit ERP</strong> on the connected Gmail&apos;s Drive.
+                    </p>
+                  </div>
+                  <span className={`drive-status-pill ${driveStatus?.configured ? "connected" : "disconnected"}`}>
+                    {driveStatus?.source === "settings"
+                      ? `Connected: ${driveStatus.connectedEmail || "Gmail"}`
+                      : driveStatus?.source === "env"
+                        ? "Connected via Server Env"
+                        : "Not Connected"}
+                  </span>
+                </div>
+
+                {driveFeedback ? (
+                  <div className="drive-feedback-banner" role="status">
+                    {driveFeedback}
+                  </div>
+                ) : null}
+
+                {driveStatus?.source === "settings" ? (
+                  <div className="drive-connected-body">
+                    <div className="drive-meta-grid">
+                      <div>
+                        <span className="drive-meta-label">Connected Gmail</span>
+                        <strong>{driveStatus.connectedEmail || "Google Account"}</strong>
+                      </div>
+                      <div>
+                        <span className="drive-meta-label">Last Cloud Backup</span>
+                        <strong>
+                          {driveStatus.lastBackupAt
+                            ? new Date(driveStatus.lastBackupAt).toLocaleString()
+                            : "No cloud backup uploaded yet"}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="drive-links-row">
+                      {driveStatus.rootFolderUrl ? (
+                        <a href={driveStatus.rootFolderUrl} target="_blank" rel="noreferrer" className="filter-btn">
+                          📁 Open Drive Folder (Edukkit ERP)
+                        </a>
+                      ) : null}
+                      {driveStatus.backupsFolderUrl ? (
+                        <a href={driveStatus.backupsFolderUrl} target="_blank" rel="noreferrer" className="filter-btn">
+                          🗄️ Backups Folder
+                        </a>
+                      ) : null}
+                      {driveStatus.projectsFolderUrl ? (
+                        <a href={driveStatus.projectsFolderUrl} target="_blank" rel="noreferrer" className="filter-btn">
+                          🛠️ Projects Folder
+                        </a>
+                      ) : null}
+                      {driveStatus.lastBackupUrl ? (
+                        <a href={driveStatus.lastBackupUrl} target="_blank" rel="noreferrer" className="filter-btn">
+                          📄 Latest Backup File
+                        </a>
+                      ) : null}
+                    </div>
+
+                    <div className="drive-btn-row">
+                      <button
+                        type="button"
+                        className="save-row-btn"
+                        disabled={driveBusy}
+                        onClick={handleBackupToGoogleDrive}
+                      >
+                        {driveBusy ? "Working..." : "☁️ Backup to Google Drive Now"}
+                      </button>
+                      <button
+                        type="button"
+                        className="filter-btn"
+                        disabled={driveBusy || !driveStatus.oauthClientConfigured}
+                        onClick={handleConnectGoogleDrive}
+                      >
+                        🔄 Switch Gmail Account
+                      </button>
+                      <button
+                        type="button"
+                        className="cancel-row-btn"
+                        disabled={driveBusy}
+                        onClick={handleDisconnectGoogleDrive}
+                        style={{ background: "#fef2f2", color: "#dc2626", borderColor: "#fca5a5" }}
+                      >
+                        🔌 Disconnect
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="drive-disconnected-body">
+                    {driveStatus && !driveStatus.oauthClientConfigured ? (
+                      <div className="drive-setup-hint">
+                        Add <code>GOOGLE_DRIVE_CLIENT_ID</code> and <code>GOOGLE_DRIVE_CLIENT_SECRET</code> in your server <code>.env</code> / Vercel Environment Variables once, then click <strong>Connect Google Drive</strong> to pick any Gmail account.
+                      </div>
+                    ) : null}
+
+                    <div className="drive-btn-row">
+                      <button
+                        type="button"
+                        className="save-row-btn"
+                        disabled={driveBusy || (driveStatus && !driveStatus.oauthClientConfigured)}
+                        onClick={handleConnectGoogleDrive}
+                      >
+                        {driveBusy ? "Opening Google..." : "🔗 Connect Google Drive"}
+                      </button>
+                      {driveStatus?.configured && driveStatus?.source === "env" ? (
+                        <button
+                          type="button"
+                          className="filter-btn"
+                          disabled={driveBusy}
+                          onClick={handleBackupToGoogleDrive}
+                        >
+                          ☁️ Backup via Env Drive Now
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="backup-card-grid">

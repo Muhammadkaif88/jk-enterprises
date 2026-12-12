@@ -1580,10 +1580,34 @@ function InvestmentSection({
   );
 }
 
+function readInitialUrlReturnState() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const section = params.get("section") || "";
+    const tab = params.get("tab") || "";
+    const drive = params.get("drive") || "";
+    const reason = params.get("reason") || "";
+    if (section || tab || drive) {
+      const cleanUrl = `${window.location.pathname}${window.location.hash || ""}`;
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+    return {
+      section,
+      tab,
+      driveNotice: drive ? { status: drive, reason } : null
+    };
+  } catch {
+    return { section: "", tab: "", driveNotice: null };
+  }
+}
+
 export default function App() {
+  const [initialUrlState] = useState(readInitialUrlReturnState);
   const [user, setUser] = useState(() => JSON.parse(localStorage.getItem("user") || "null"));
   const [token, setToken] = useState(() => localStorage.getItem("token"));
-  const [activeSection, setActiveSection] = useState("overview");
+  const [activeSection, setActiveSection] = useState(() =>
+    initialUrlState.section === "settings" ? "settings" : "overview"
+  );
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => localStorage.getItem("erp_sidebar_collapsed") === "true");
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
@@ -4419,6 +4443,8 @@ export default function App() {
             API_URL={API_URL}
             handleAction={handleAction}
             SectionCard={SectionCard}
+            initialTab={initialUrlState.tab || "company"}
+            driveOAuthNotice={initialUrlState.driveNotice}
           />
         ) : null}
 
