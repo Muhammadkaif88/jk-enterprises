@@ -512,11 +512,17 @@ function CompaniesSection({ companies, onCreate, onUpdate, onArchive, onRestore,
 
   return (
     <div className="section-stack">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-        <span style={{ fontSize: "13px", color: "#666" }}>{active.length} active · {archived.length} archived</span>
-        <button type="button" className="filter-btn active" onClick={() => setShowForm(!showForm)}>
-          {showForm ? "← Back" : "+ Add Company"}
-        </button>
+      <div className="inventory-header-bar">
+        <div>
+          <span className="inventory-kicker">Multi-Company Administration</span>
+          <h2 className="inventory-title">Companies Directory</h2>
+        </div>
+        <div className="inventory-action-group">
+          <span className="nav-item-tag">{active.length} active · {archived.length} archived</span>
+          <button type="button" className="btn-primary" onClick={() => setShowForm(!showForm)}>
+            {showForm ? "← Back to List" : "+ Add Company"}
+          </button>
+        </div>
       </div>
 
       {showForm && (
@@ -658,22 +664,27 @@ function PrintOrdersSection({ orders, alerts, companies, canEdit, selectedCompan
         </div>
       )}
 
-      <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
-          {["all", ...PRINT_STATUSES].map((s) => (
-            <button key={s} type="button"
-              className={filterStatus === s ? "filter-btn active" : "filter-btn"}
-              onClick={() => setFilterStatus(s)}>
-              {s === "all" ? "All Orders" : s}
-            </button>
-          ))}
+      <div className="inventory-header-bar">
+        <div>
+          <span className="inventory-kicker">3D Printing Production Desk</span>
+          <h2 className="inventory-title">3D Print Orders</h2>
         </div>
         {canEdit && (
-          <button type="button" className="filter-btn active"
+          <button type="button" className="btn-primary"
             onClick={() => setView(view === "add" ? "list" : "add")}>
-            {view === "add" ? "← Back" : "+ New Order"}
+            {view === "add" ? "← Back to Orders" : "+ New 3D Order"}
           </button>
         )}
+      </div>
+
+      <div className="tab-pill-group">
+        {["all", ...PRINT_STATUSES].map((s) => (
+          <button key={s} type="button"
+            className={`tab-pill-btn ${filterStatus === s ? "active" : ""}`}
+            onClick={() => setFilterStatus(s)}>
+            {s === "all" ? "All Orders" : s}
+          </button>
+        ))}
       </div>
 
       {view === "add" && canEdit && (
@@ -2957,8 +2968,14 @@ export default function App() {
                 setSelectedIdeaFiles([]);
               }}
             >
-              <input name="title" placeholder="Idea title" required />
-              <textarea name="details" placeholder="Idea details and explanation" className="wide" rows="3" />
+              <div className="form-group wide">
+                <label>Idea Title *</label>
+                <input name="title" placeholder="e.g. Autonomous Line Follower Kit v2" required />
+              </div>
+              <div className="form-group wide">
+                <label>Idea Details & Explanation</label>
+                <textarea name="details" placeholder="Describe the concept, hardware, or scope..." rows="3" />
+              </div>
               <label className="upload-box wide">
                 <span>Upload idea details</span>
                 <small>Supporting documents and images</small>
@@ -3354,39 +3371,66 @@ export default function App() {
                     event.target.reset();
                   }}
                 >
-                  <input name="fullName" placeholder="Full name" required />
-                  <input name="email" type="email" placeholder="Email" required />
-                  <input name="phone" type="tel" placeholder="Phone number" required />
-                  <input name="password" type="password" placeholder="Login password" required />
-                  <select name="role" defaultValue="technician">
-                    {teamRoleOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                  <select name="staffCategory" defaultValue="Trainer">
-                    {employeeCategoryOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                  <select name="secondaryCompanyId" defaultValue="">
-                    <option value="">No extra company access</option>
-                    {companies.map((company) => (
-                      <option key={company.id} value={company.id}>{company.name}</option>
-                    ))}
-                  </select>
-                  {isAdmin ? (
-                    <select name="companyId" required defaultValue="">
-                      <option value="" disabled>Select company</option>
+                  <div className="form-group">
+                    <label>Full Name *</label>
+                    <input name="fullName" placeholder="Employee full name" required />
+                  </div>
+                  <div className="form-group">
+                    <label>Email *</label>
+                    <input name="email" type="email" placeholder="name@company.com" required />
+                  </div>
+                  <div className="form-group">
+                    <label>Phone Number *</label>
+                    <input name="phone" type="tel" placeholder="+91 98765 43210" required />
+                  </div>
+                  <div className="form-group">
+                    <label>Login Password *</label>
+                    <input name="password" type="password" placeholder="Min 8 characters" required />
+                  </div>
+                  <div className="form-group">
+                    <label>System Role</label>
+                    <select name="role" defaultValue="technician">
+                      {teamRoleOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Staff Category</label>
+                    <select name="staffCategory" defaultValue="Trainer">
+                      {employeeCategoryOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Extra Company Access</label>
+                    <select name="secondaryCompanyId" defaultValue="">
+                      <option value="">No extra company access</option>
                       {companies.map((company) => (
                         <option key={company.id} value={company.id}>{company.name}</option>
                       ))}
                     </select>
+                  </div>
+                  {isAdmin ? (
+                    <div className="form-group">
+                      <label>Primary Company *</label>
+                      <select name="companyId" required defaultValue="">
+                        <option value="" disabled>Select company</option>
+                        {companies.map((company) => (
+                          <option key={company.id} value={company.id}>{company.name}</option>
+                        ))}
+                      </select>
+                    </div>
                   ) : null}
-                  <input name="dailyWage" type="number" placeholder="Per Day Wage" required />
+                  <div className="form-group">
+                    <label>Per Day Wage (₹) *</label>
+                    <input name="dailyWage" type="number" placeholder="Daily wage amount" required />
+                  </div>
                   <button type="submit">Add Staff</button>
                 </form>
               ) : (
@@ -3584,19 +3628,34 @@ export default function App() {
                     event.target.reset();
                   }}
                 >
-                  {canManagePeople ? (
-                    <StaffSelect name="staffId" team={team} />
-                  ) : (
-                    <input value={currentStaffName} readOnly />
-                  )}
-                  <input name="topic" placeholder="Topic" required />
-                  <select name="priority" defaultValue="Medium">
-                    <option value="Low">Low</option>
-                    <option value="Medium">Medium</option>
-                    <option value="High">High</option>
-                  </select>
-                  <input name="question" placeholder="Question" className="wide" required />
-                  <input name="response" placeholder="Response / resolution" className="wide" />
+                  <div className="form-group">
+                    <label>Staff Member</label>
+                    {canManagePeople ? (
+                      <StaffSelect name="staffId" team={team} />
+                    ) : (
+                      <input value={currentStaffName} readOnly />
+                    )}
+                  </div>
+                  <div className="form-group">
+                    <label>Topic *</label>
+                    <input name="topic" placeholder="e.g. ESP32 Wiring / PCB" required />
+                  </div>
+                  <div className="form-group">
+                    <label>Priority</label>
+                    <select name="priority" defaultValue="Medium">
+                      <option value="Low">Low</option>
+                      <option value="Medium">Medium</option>
+                      <option value="High">High</option>
+                    </select>
+                  </div>
+                  <div className="form-group wide">
+                    <label>Question *</label>
+                    <input name="question" placeholder="Describe the technical doubt" required />
+                  </div>
+                  <div className="form-group wide">
+                    <label>Response / Resolution</label>
+                    <input name="response" placeholder="Resolution note (optional)" />
+                  </div>
                   <button type="submit">Add Doubt</button>
                 </form>
 
@@ -3631,15 +3690,30 @@ export default function App() {
                     event.target.reset();
                   }}
                 >
-                  {canManagePeople ? (
-                    <StaffSelect name="staffId" team={team} />
-                  ) : (
-                    <input value={currentStaffName} readOnly />
-                  )}
-                  <input name="complaintType" placeholder="Complaint type" required />
-                  <input name="subject" placeholder="Subject" required />
-                  <input name="description" placeholder="Description" className="wide" required />
-                  <input name="resolution" placeholder="Resolution / manager note" className="wide" />
+                  <div className="form-group">
+                    <label>Staff Member</label>
+                    {canManagePeople ? (
+                      <StaffSelect name="staffId" team={team} />
+                    ) : (
+                      <input value={currentStaffName} readOnly />
+                    )}
+                  </div>
+                  <div className="form-group">
+                    <label>Complaint Type *</label>
+                    <input name="complaintType" placeholder="e.g. Equipment / Process" required />
+                  </div>
+                  <div className="form-group wide">
+                    <label>Subject *</label>
+                    <input name="subject" placeholder="Short summary" required />
+                  </div>
+                  <div className="form-group wide">
+                    <label>Description *</label>
+                    <input name="description" placeholder="Detailed description" required />
+                  </div>
+                  <div className="form-group wide">
+                    <label>Resolution / Manager Note</label>
+                    <input name="resolution" placeholder="Resolution or follow-up note (optional)" />
+                  </div>
                   <button type="submit">Add Complaint</button>
                 </form>
 

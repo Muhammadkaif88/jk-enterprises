@@ -4861,14 +4861,15 @@ input[type="date"],
 select,
 textarea {
   width: 100%;
-  border-radius: 14px;
-  border: 1px solid var(--line);
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
   background: #ffffff;
   color: var(--ink);
-  padding: 12px 16px;
-  min-height: 44px;
+  padding: 9px 12px;
+  min-height: 40px;
   font-size: 13.5px;
-  line-height: 1.5;
+  line-height: 1.45;
   outline: none;
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
@@ -4898,13 +4899,23 @@ textarea:focus {
 
 /* 4. TABLE CONTAINER SYSTEM */
 .table-wrap {
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--line);
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
   background: #ffffff;
-  overflow: hidden;
-  box-shadow: var(--shadow-sm);
+  overflow-x: auto;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
+.table-wrap > table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.table-wrap > table th,
 .master-data-table th {
   position: sticky;
   top: 0;
@@ -4912,48 +4923,73 @@ textarea:focus {
   font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--muted);
-  border-bottom: 1px solid var(--line);
-  padding: 12px 16px;
+  letter-spacing: 0.04em;
+  color: #64748b;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 12px 14px;
+  text-align: left;
+  white-space: nowrap;
   z-index: 5;
 }
 
+.table-wrap > table td,
 .master-data-table td {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--line-light);
+  padding: 12px 14px;
+  border-bottom: 1px solid #f1f5f9;
   font-size: 13.5px;
+  color: var(--ink);
+  vertical-align: middle;
+}
+
+.table-wrap > table tbody tr:hover,
+.master-data-table tbody tr:hover {
+  background: #f8fafc;
+}
+
+.table-wrap > table tbody tr:last-child td,
+.master-data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.td-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 /* 5. TAB PILL SEGMENTED CONTROL SYSTEM */
 .tab-pill-group {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
   background: #f1f5f9;
-  border: 1px solid var(--line);
+  border: 1px solid #e2e8f0;
   padding: 4px;
-  border-radius: var(--radius-md);
+  border-radius: 12px;
 }
 
 .tab-pill-btn {
   border: none;
   background: transparent;
-  color: var(--muted);
+  color: #64748b;
   font-size: 13px;
   font-weight: 600;
   padding: 8px 14px;
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all 180ms ease;
+  white-space: nowrap;
+  transition: all 160ms ease;
 }
 
 .tab-pill-btn:hover {
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.7);
 }
 
 .tab-pill-btn.active {
@@ -4974,43 +5010,35 @@ textarea:focus {
   --space-48: 48px;
 }
 
-/* Primary Button Breathing Space */
-.btn-primary,
 .billing-quick-action-bar,
-.inventory-header-bar,
-.inventory-action-group {
-  margin-top: 8px;
-  margin-bottom: 8px;
+.inventory-header-bar {
+  margin-top: 4px;
+  margin-bottom: 16px;
 }
 
 /* Section Stack Spacing */
 .section-stack {
-  gap: 24px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 20px !important;
 }
 
 /* Section Card Spacing */
 .drawer-card-section,
 .panel {
-  margin-bottom: 24px;
+  margin-bottom: 0;
 }
 
 /* Filter Bar & Toolbar Spacing */
 .inventory-toolbar-card {
-  margin-top: 16px;
-  margin-bottom: 24px;
+  margin-top: 0;
+  margin-bottom: 18px;
 }
 
 /* Table Container Spacing */
 .table-wrap {
-  margin-top: 16px;
-  margin-bottom: 24px;
-}
-
-/* Form Action Buttons Spacing */
-.form-grid button,
-.task-form-card button,
-.project-form button {
-  margin-top: 24px;
+  margin-top: 14px;
+  margin-bottom: 16px;
 }
 
 /* ==========================================
@@ -5022,20 +5050,68 @@ textarea:focus {
 .invoice-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px 20px;
+  gap: 14px 18px;
   width: 100%;
+  align-items: end;
 }
 
+.form-grid .wide,
 .form-grid .full-width,
 .form-grid textarea,
 .form-grid button[type="submit"],
+.project-form .wide,
 .project-form .full-width,
+.project-form .form-row,
 .project-form textarea,
 .project-form button[type="submit"],
+.task-form-card > .kicker,
+.task-form-card .wide,
 .task-form-card .full-width,
 .task-form-card textarea,
 .task-form-card button[type="submit"] {
-  grid-column: span 2;
+  grid-column: 1 / -1;
+}
+
+.project-form .form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.form-grid button[type="submit"],
+.project-form button[type="submit"],
+.task-form-card button[type="submit"],
+.accounting-entry-form button[type="submit"],
+.attendance-action-card button[type="submit"],
+.attendance-action-card button[type="button"] {
+  background: var(--ink);
+  color: #ffffff;
+  border: 1px solid var(--ink);
+  border-radius: 10px;
+  padding: 10px 20px;
+  min-height: 40px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  justify-self: start;
+  margin-top: 4px;
+  transition: all 160ms ease;
+}
+
+.form-grid button[type="submit"]:hover,
+.project-form button[type="submit"]:hover,
+.task-form-card button[type="submit"]:hover,
+.accounting-entry-form button[type="submit"]:hover,
+.attendance-action-card button:not(:disabled):hover {
+  background: #1e293b;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+}
+
+.attendance-action-card button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 @media (max-width: 768px) {
@@ -5046,17 +5122,390 @@ textarea:focus {
     grid-template-columns: 1fr;
   }
 
+  .form-grid .wide,
   .form-grid .full-width,
   .form-grid textarea,
   .form-grid button[type="submit"],
+  .project-form .wide,
   .project-form .full-width,
+  .project-form .form-row,
   .project-form textarea,
   .project-form button[type="submit"],
+  .task-form-card > .kicker,
+  .task-form-card .wide,
   .task-form-card .full-width,
   .task-form-card textarea,
   .task-form-card button[type="submit"] {
     grid-column: span 1;
   }
+}
+
+/* ==========================================
+   UNIFIED MODERN ERP COMPONENT POLISH
+   (Fixes all inline/toolbar overrides & upgrades legacy cards)
+   ========================================== */
+
+/* Topbar Company Selector — restore borderless pill select */
+.company-selector-pill select {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0 22px 0 4px;
+  height: 36px;
+  min-height: 36px;
+  width: auto;
+  min-width: 145px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.company-selector-pill select:focus {
+  box-shadow: none;
+  border: 0;
+}
+
+/* Toolbar & Filter Select Alignment across Inventory, Billing, Invoices, Customers, Payments */
+.filter-select-wrap select,
+select.inventory-filter-select,
+select.page-size-select,
+.salary-controls select {
+  width: auto;
+  min-width: 136px;
+  height: 40px;
+  min-height: 40px;
+  padding: 8px 28px 8px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  background-color: #ffffff;
+}
+
+.salary-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* Searchable Select & Icon Search Inputs */
+input[type="text"].inventory-search-input,
+input[type="text"].searchable-select-input {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 36px 0 38px;
+  border-radius: 10px;
+}
+
+input[type="text"].searchable-select-input {
+  padding: 8px 32px 8px 12px;
+}
+
+/* Inline DataTable Edit Inputs */
+input.edit-input,
+select.edit-input {
+  width: 100%;
+  min-width: 96px;
+  height: 34px;
+  min-height: 34px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+
+/* Standard Modern SectionCard (.panel) */
+.panel {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 22px 24px;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+}
+
+.panel:hover {
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+  border-color: #cbd5e1;
+}
+
+.panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.panel-head h2,
+.panel-head h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+/* Modern Unified Stat Cards, Project Cards, Approval Cards, Launcher Cards */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.stat-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.stat-card strong {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.project-card,
+.approval-card,
+.attendance-action-card,
+.employee-launcher-card,
+.analytics-card,
+.project-document {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.project-card:hover,
+.employee-launcher-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07);
+}
+
+.project-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.project-form-section {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.upload-box {
+  border: 2px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #ffffff;
+  padding: 16px;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.upload-box:hover {
+  border-color: var(--accent);
+  background: #fff7f2;
+}
+
+/* Unified Modern Buttons for Filter / Task Tabs / Inline Row Actions */
+.filter-btn,
+.task-view-btn,
+.tab-btn,
+.employee-back-btn,
+.project-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 150ms ease;
+}
+
+.filter-btn:hover,
+.task-view-btn:hover,
+.tab-btn:hover,
+.employee-back-btn:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: var(--ink);
+}
+
+.filter-btn.active,
+.task-view-btn.active,
+.tab-btn.active,
+.project-open-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 150ms ease;
+}
+
+.project-open-btn:hover {
+  background: #1e293b;
+}
+
+.task-topbar,
+.tab-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  padding: 4px;
+  border-radius: 12px;
+  margin-bottom: 18px;
+}
+
+.task-topbar .task-view-btn,
+.tab-group .tab-btn {
+  border: none;
+  background: transparent;
+  min-height: 34px;
+  color: #64748b;
+}
+
+.task-topbar .task-view-btn.active,
+.tab-group .tab-btn.active {
+  background: #ffffff;
+  color: var(--ink);
+  border: none;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.btn-icon,
+.save-row-btn,
+.cancel-row-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 150ms ease;
+}
+
+/* Modern Kanban Task Board */
+.task-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(230px, 1fr));
+  gap: 14px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.task-column {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 14px;
+  min-height: 220px;
+}
+
+.task-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* Accounting Filter Bar Alignment */
+.accounting-filter-primary {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.6fr) repeat(2, minmax(150px, 1fr)) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.accounting-filter-more-toggle {
+  display: flex;
+  align-items: flex-end;
+}
+
+.accounting-more-filters-btn {
+  min-height: 40px;
+  height: 40px;
+  white-space: nowrap;
+}
+
+.accounting-entry-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 16px;
+  align-items: end;
+}
+
+.accounting-entry-form .wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 960px) {
+  .accounting-filter-primary,
+  .accounting-entry-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Section Header Row Alignment (Investment, Companies, 3D Orders) */
+.section-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.section-header-row .section-title {
+  margin: 2px 0 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+/* Clean Empty States */
+.task-empty {
+  padding: 28px 20px;
+  text-align: center;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 13.5px;
 }
 
 /* ==========================================
