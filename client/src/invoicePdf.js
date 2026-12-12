@@ -1,5 +1,6 @@
 // Shared Edukkit-style A4 invoice PDF/print generator.
 // Reads all company details (name, address, bank, IFSC, UPI, email) dynamically from the company record.
+import { EDUKKIT_LOGO_DATA_URL } from "./edukkitLogoData.js";
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
@@ -62,7 +63,7 @@ export function resolveCompanyForBill(bill, companies = [], selectedCompanyInfo 
   };
 }
 
-function splitAddressLines(address) {
+export function splitAddressLines(address) {
   const raw = String(address || "").trim();
   if (!raw) return [];
   if (raw.includes("\n")) {
@@ -71,24 +72,34 @@ function splitAddressLines(address) {
   return raw.split(",").map((part) => part.trim()).filter(Boolean);
 }
 
+export function buildCompanyAddressLines(company) {
+  const lines = splitAddressLines(company?.address);
+  const existing = lines.join(" ").toLowerCase();
+  const cityStatePin = [company?.city, company?.state, company?.pinCode]
+    .map((part) => String(part || "").trim())
+    .filter((part) => part && !existing.includes(part.toLowerCase()));
+  if (cityStatePin.length) {
+    lines.push(cityStatePin.join(" "));
+  }
+  const country = String(company?.country || "").trim();
+  if (country && !existing.includes(country.toLowerCase()) && !cityStatePin.join(" ").toLowerCase().includes(country.toLowerCase())) {
+    lines.push(country);
+  }
+  return lines;
+}
+
 function renderBrandLogoSvg(company) {
   const isEdukkit =
     String(company?.code || "").toLowerCase() === "edukkit" ||
     String(company?.name || "").toLowerCase().includes("edukkit");
 
-  if (company?.logoUrl) {
-    return `<img src="${escapeHtml(company.logoUrl)}" alt="${escapeHtml(company.name || "Logo")}" class="brand-logo-img" />`;
+  const customLogo = company?.logoUrl || company?.logo;
+  if (customLogo) {
+    return `<img src="${escapeHtml(customLogo)}" alt="${escapeHtml(company.name || "Logo")}" class="brand-logo-img" />`;
   }
 
   if (isEdukkit) {
-    // Custom Edukkit blue kit-bag icon with bold yellow "e"
-    return `
-      <svg class="brand-logo-svg" viewBox="0 0 110 92" xmlns="http://www.w3.org/2000/svg" aria-label="edukkit logo">
-        <path d="M38 22V14C38 9.5 41.6 6 46 6H64C68.4 6 72 9.5 72 14V22" fill="none" stroke="#22199b" stroke-width="8" stroke-linecap="round"/>
-        <path d="M22 22H88C98 22 104 29 104 39V64C104 75 96 84 84 85L68 86C61 86.5 57 82 55 78C53 82 49 86.5 42 86L26 85C14 84 6 75 6 64V39C6 29 12 22 22 22Z" fill="#22199b"/>
-        <text x="55" y="66" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-weight="800" font-size="52" fill="#f5e32b">e</text>
-      </svg>
-    `;
+    return `<img src="${EDUKKIT_LOGO_DATA_URL}" alt="edukkit logo" class="brand-logo-img" />`;
   }
 
   const initial = escapeHtml((company?.name || "E").trim().charAt(0).toUpperCase());
@@ -120,7 +131,7 @@ export function buildInvoiceHtml(bill, company) {
   const balanceDue = Math.max(0, grandTotal - paidAmount);
   const showPartialSummary = paidAmount > 0 && balanceDue > 0;
 
-  const companyAddressLines = splitAddressLines(safeCompany.address);
+  const companyAddressLines = buildCompanyAddressLines(safeCompany);
   const customerAddressLines = splitAddressLines(bill?.customerAddress);
 
   const invoiceDateFormatted = formatInvoiceDate(bill?.invoiceDate);
@@ -203,7 +214,7 @@ export function buildInvoiceHtml(bill, company) {
     .page {
       position: relative;
       width: 210mm;
-      min-height: 297mm;
+      min-height: 296mm;
       margin: 0 auto;
       background: #ffffff;
       display: flex;
@@ -212,13 +223,13 @@ export function buildInvoiceHtml(bill, company) {
     }
     .top-ribbon {
       width: 100%;
-      height: 15mm;
+      height: 11.5mm;
       display: block;
       flex-shrink: 0;
     }
     .content {
       flex: 1;
-      padding: 4mm 15mm 8mm 15mm;
+      padding: 3mm 14mm 4mm 14mm;
       display: flex;
       flex-direction: column;
     }
@@ -226,8 +237,8 @@ export function buildInvoiceHtml(bill, company) {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      gap: 12mm;
-      margin-bottom: 9mm;
+      gap: 10mm;
+      margin-bottom: 6mm;
     }
     .brand-block {
       display: flex;
@@ -236,23 +247,23 @@ export function buildInvoiceHtml(bill, company) {
       max-width: 55%;
     }
     .brand-logo-svg, .brand-logo-img {
-      width: 24mm;
+      width: 26mm;
       height: 21mm;
       object-fit: contain;
       flex-shrink: 0;
-      margin-top: 1mm;
+      margin-top: 0.5mm;
     }
     .brand-text h1 {
-      margin: 0 0 2mm 0;
+      margin: 0 0 1.6mm 0;
       font-size: 25pt;
       line-height: 1.02;
       font-weight: 800;
-      color: #22199b;
+      color: #23259b;
       letter-spacing: -0.4px;
     }
     .brand-address {
-      font-size: 9pt;
-      line-height: 1.42;
+      font-size: 8.8pt;
+      line-height: 1.38;
       color: #222222;
       font-weight: 400;
     }
@@ -261,7 +272,7 @@ export function buildInvoiceHtml(bill, company) {
       text-align: left;
     }
     .invoice-title {
-      margin: -2mm 0 3.5mm 0;
+      margin: -2mm 0 2.8mm 0;
       font-size: 31pt;
       line-height: 1;
       font-weight: 800;
@@ -273,11 +284,11 @@ export function buildInvoiceHtml(bill, company) {
       font-weight: 800;
       letter-spacing: 0.3px;
       color: #111111;
-      margin-bottom: 1.5mm;
+      margin-bottom: 1.2mm;
     }
     .bill-to-details {
       font-size: 9.2pt;
-      line-height: 1.45;
+      line-height: 1.42;
       color: #1f1f1f;
     }
     .bill-to-name {
@@ -285,8 +296,8 @@ export function buildInvoiceHtml(bill, company) {
       text-transform: uppercase;
     }
     .meta-bar {
-      border: 1.5px solid #1e1860;
-      padding: 2.8mm 5mm;
+      border: 1.5px solid #0d0538;
+      padding: 2.3mm 5mm;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -294,26 +305,26 @@ export function buildInvoiceHtml(bill, company) {
       font-weight: 700;
       color: #0f0f0f;
       letter-spacing: 0.25px;
-      margin-bottom: 3mm;
+      margin-bottom: 2mm;
     }
     .items-table {
       width: 100%;
       border-collapse: separate;
-      border-spacing: 0 2mm;
+      border-spacing: 0 1.6mm;
       margin-top: 0;
     }
     .items-table thead th {
-      background: #22199b;
+      background: #230f9e;
       color: #ffffff;
       font-size: 10pt;
       font-weight: 700;
       letter-spacing: 0.4px;
       text-transform: uppercase;
-      padding: 3.2mm 3.5mm;
+      padding: 2.7mm 3.5mm;
       text-align: left;
     }
     .items-table thead th.col-no {
-      width: 10%;
+      width: 9%;
       text-align: center;
     }
     .items-table thead th.col-desc {
@@ -328,15 +339,15 @@ export function buildInvoiceHtml(bill, company) {
       text-align: center;
     }
     .items-table thead th.col-total {
-      width: 17%;
+      width: 18%;
       text-align: center;
     }
     .items-table tbody tr.item-row td {
-      background: #f1f4ff;
+      background: #f1f5ff;
       color: #141414;
-      font-size: 9.4pt;
+      font-size: 9.3pt;
       font-weight: 500;
-      padding: 3mm 3.5mm;
+      padding: 2.3mm 3.5mm;
       vertical-align: middle;
     }
     .items-table tbody tr.item-row td.col-no {
@@ -356,56 +367,57 @@ export function buildInvoiceHtml(bill, company) {
     .totals-wrap {
       margin-left: auto;
       width: 68mm;
-      margin-top: 2.5mm;
+      margin-top: 1.5mm;
       display: flex;
       flex-direction: column;
-      gap: 2.5mm;
+      gap: 1.8mm;
     }
     .total-sub-row {
-      background: #f1f4ff;
+      background: #f1f5ff;
       color: #141414;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 3mm 5mm;
-      font-size: 10pt;
+      padding: 2.4mm 5mm;
+      font-size: 9.8pt;
       font-weight: 600;
     }
     .total-grand-row {
-      background: #22199b;
+      background: #230f9e;
       color: #ffffff;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 3.4mm 5mm;
-      font-size: 11.5pt;
+      padding: 2.8mm 5mm;
+      font-size: 11.2pt;
       font-weight: 700;
     }
     .footer-block {
       margin-top: auto;
-      padding-top: 12mm;
+      padding-top: 5mm;
+      padding-bottom: 2mm;
     }
     .pay-heading {
-      font-size: 11pt;
+      font-size: 10.8pt;
       font-weight: 800;
       color: #0f0f0f;
       letter-spacing: 0.3px;
-      margin: 0 0 2.5mm 0;
+      margin: 0 0 2mm 0;
     }
     .pay-grid {
       display: flex;
       flex-direction: column;
-      gap: 1.2mm;
-      font-size: 9.6pt;
+      gap: 0.9mm;
+      font-size: 9.4pt;
       color: #161616;
     }
     .pay-row {
       display: flex;
       align-items: baseline;
-      gap: 2mm;
+      gap: 1.5mm;
     }
     .pay-label {
-      width: 17mm;
+      width: 15.5mm;
       font-weight: 700;
       flex-shrink: 0;
     }
@@ -418,16 +430,16 @@ export function buildInvoiceHtml(bill, company) {
       font-weight: 500;
     }
     .thank-you {
-      margin-top: 4.5mm;
-      font-size: 10pt;
-      font-weight: 700;
-      color: #22199b;
-      letter-spacing: 0.4px;
+      margin-top: 3mm;
+      font-size: 9.6pt;
+      font-weight: 600;
+      color: #230f9e;
+      letter-spacing: 0.35px;
       text-transform: uppercase;
     }
     .bottom-ribbon {
       width: 100%;
-      height: 11mm;
+      height: 9.5mm;
       display: block;
       flex-shrink: 0;
     }
@@ -462,7 +474,7 @@ export function buildInvoiceHtml(bill, company) {
       }
       .page {
         width: 210mm;
-        min-height: 297mm;
+        min-height: 296mm;
         margin: 0;
         box-shadow: none;
       }
@@ -484,9 +496,20 @@ export function buildInvoiceHtml(bill, company) {
     <button type="button" class="secondary" onclick="window.close()">Close</button>
   </div>
   <div class="page">
-    <svg class="top-ribbon" viewBox="0 0 800 56" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-      <polygon points="0,0 800,0 745,50 0,6" fill="#22199b" />
-      <polygon points="0,0 295,12 0,24" fill="#22199b" />
+    <svg class="top-ribbon" viewBox="0 18 1188 66" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="edukkitTopMain" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#0d0538" />
+          <stop offset="45%" stop-color="#230f9e" />
+          <stop offset="100%" stop-color="#230f9e" />
+        </linearGradient>
+        <linearGradient id="edukkitTopAccent" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#230f9e" />
+          <stop offset="100%" stop-color="#6052d4" />
+        </linearGradient>
+      </defs>
+      <polygon points="0,0 1188,0 1095,83.5" fill="url(#edukkitTopMain)" />
+      <polygon points="0,9 412.5,41.5 0,67.9375" fill="url(#edukkitTopAccent)" />
     </svg>
 
     <div class="content">
@@ -540,7 +563,7 @@ export function buildInvoiceHtml(bill, company) {
         </div>
         ${
           discount > 0
-            ? `<div class="total-sub-row"><span>DISCOUNT</span><span>-${escapeHtml(formatRupee(discount))}</span></div>`
+            ? `<div class="total-sub-row"><span>DISCOUNT</span><span>${escapeHtml(formatRupee(discount))}</span></div>`
             : ""
         }
         ${
@@ -572,16 +595,32 @@ export function buildInvoiceHtml(bill, company) {
     </div>
 
     <svg class="bottom-ribbon" viewBox="0 0 800 42" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
-      <polygon points="0,4 460,42 0,42" fill="#22199b" />
+      <defs>
+        <linearGradient id="edukkitBottomGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#0d0538" />
+          <stop offset="100%" stop-color="#230f9e" />
+        </linearGradient>
+      </defs>
+      <polygon points="0,4 460,42 0,42" fill="url(#edukkitBottomGrad)" />
     </svg>
   </div>
 
   <script>
     window.addEventListener("load", function () {
-      setTimeout(function () {
-        window.focus();
-        window.print();
-      }, 220);
+      var imgs = Array.prototype.slice.call(document.images || []);
+      var waitImgs = imgs.map(function (img) {
+        if (img.complete) return Promise.resolve();
+        return new Promise(function (resolve) {
+          img.addEventListener("load", resolve, { once: true });
+          img.addEventListener("error", resolve, { once: true });
+        });
+      });
+      Promise.all(waitImgs).then(function () {
+        setTimeout(function () {
+          window.focus();
+          window.print();
+        }, 200);
+      });
     });
   </script>
 </body>

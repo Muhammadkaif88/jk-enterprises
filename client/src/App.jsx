@@ -429,6 +429,12 @@ const COMPANY_FIELDS = [
   ["email", "Email"],
   ["address", "Address"],
   ["city", "City"],
+  ["state", "State"],
+  ["pinCode", "PIN Code"],
+  ["country", "Country"],
+  ["bankName", "Bank Name (for invoices)"],
+  ["accountNumber", "Account Number (AC NO)"],
+  ["ifsc", "IFSC Code"],
   ["upiId", "UPI ID (for invoices)"]
 ];
 
@@ -493,7 +499,12 @@ function CompaniesSection({ companies, onCreate, onUpdate, onArchive, onRestore,
               {company.businessType && <span>🏷 {company.businessType}</span>}
               {company.phone && <span>📞 {company.phone}</span>}
               {company.email && <span>✉️ {company.email}</span>}
-              {(company.city || company.address) && <span>📍 {[company.address, company.city].filter(Boolean).join(", ")}</span>}
+              {(company.address || company.city || company.state || company.pinCode) && (
+                <span>📍 {[company.address, company.city, company.state, company.pinCode, company.country].filter(Boolean).join(", ")}</span>
+              )}
+              {(company.bankName || company.accountNumber || company.ifsc || company.upiId) && (
+                <span>🏦 {[company.bankName, company.accountNumber && `A/C ${company.accountNumber}`, company.ifsc, company.upiId].filter(Boolean).join(" · ")}</span>
+              )}
             </div>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
               <button type="button" className="filter-btn" onClick={() => { setEditingId(company.id); setEditData({ ...company }); }}>Edit</button>

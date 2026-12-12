@@ -78,9 +78,10 @@ describe("billing invoices and Edukkit PDF template", () => {
         customerName: "DIYAN <script>alert(1)</script>",
         customerPhone: "+91 97460 80431",
         customerAddress: "Randathani, Kerala",
+        discount: 500,
         subtotal: 3284,
-        amount: 3284,
-        paidAmount: 3284,
+        amount: 2784,
+        paidAmount: 2784,
         lineItems: [
           { description: "3.7V 18650 LI-ION BATTERY", price: 70, qty: 4, total: 280 }
         ]
@@ -88,7 +89,11 @@ describe("billing invoices and Edukkit PDF template", () => {
       {
         name: "Edukkit",
         code: "edukkit",
-        address: "Pandikkad, Malappuram, Kerala",
+        address: "Raihsoft Technologies Karaya\n1st Floor Pandikkad",
+        city: "Malappuram",
+        state: "Kerala",
+        pinCode: "676521",
+        country: "India",
         bankName: "Test Bank",
         accountNumber: "000111222",
         ifsc: "TEST0001",
@@ -101,9 +106,18 @@ describe("billing invoices and Edukkit PDF template", () => {
     assert.ok(html.includes("INVOICE DATE: DEC 4, 2026"));
     assert.ok(html.includes("DUE DATE: DEC 4, 2026"));
     assert.ok(html.includes("SUB-TOTAL"));
+    assert.ok(html.includes("DISCOUNT"));
+    assert.ok(html.includes("₹500"));
+    assert.equal(html.includes("-₹500"), false);
     assert.ok(html.includes("PAYMENT METHOD"));
+    assert.ok(html.includes("Test Bank"));
+    assert.ok(html.includes("000111222"));
+    assert.ok(html.includes("TEST0001"));
+    assert.ok(html.includes("test@bank"));
+    assert.ok(html.includes("Malappuram Kerala 676521"));
     assert.ok(html.includes("THANK YOU FOR YOUR BUSINESS"));
-    assert.ok(html.includes("₹3,284"));
+    assert.ok(html.includes("data:image/png;base64,"), "should embed official Edukkit PNG logo");
+    assert.ok(html.includes("₹2,784"));
     assert.equal(html.includes("<script>alert(1)</script>"), false, "HTML must escape customer input");
   });
 });

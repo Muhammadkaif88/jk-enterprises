@@ -1,13 +1,11 @@
-import { formatInvoiceDate, formatPlainNumber, formatRupee } from "./invoicePdf";
-
-function splitAddressLines(address) {
-  const raw = String(address || "").trim();
-  if (!raw) return [];
-  if (raw.includes("\n")) {
-    return raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  }
-  return raw.split(",").map((part) => part.trim()).filter(Boolean);
-}
+import { EDUKKIT_LOGO_DATA_URL } from "./edukkitLogoData";
+import {
+  buildCompanyAddressLines,
+  formatInvoiceDate,
+  formatPlainNumber,
+  formatRupee,
+  splitAddressLines
+} from "./invoicePdf";
 
 export default function InvoiceSheetPreview({ bill, company }) {
   if (!bill) return null;
@@ -31,8 +29,9 @@ export default function InvoiceSheetPreview({ bill, company }) {
   const balanceDue = Math.max(0, grandTotal - paidAmount);
   const showPartialSummary = paidAmount > 0 && balanceDue > 0;
 
-  const companyAddressLines = splitAddressLines(safeCompany.address);
+  const companyAddressLines = buildCompanyAddressLines(safeCompany);
   const customerAddressLines = splitAddressLines(bill.customerAddress);
+  const customLogo = safeCompany.logoUrl || safeCompany.logo;
   const paymentRows = [
     ["Bank", safeCompany.bankName],
     ["AC NO", safeCompany.accountNumber],
@@ -40,6 +39,10 @@ export default function InvoiceSheetPreview({ bill, company }) {
     ["UPI ID", safeCompany.upiId],
     ["Email", safeCompany.email]
   ].filter(([, val]) => Boolean(String(val || "").trim()));
+  const missingBankFields = !String(safeCompany.bankName || "").trim() ||
+    !String(safeCompany.accountNumber || "").trim() ||
+    !String(safeCompany.ifsc || "").trim() ||
+    !String(safeCompany.upiId || "").trim();
 
   return (
     <div
@@ -53,36 +56,47 @@ export default function InvoiceSheetPreview({ bill, company }) {
         fontFamily: '"Poppins", "Inter", "Segoe UI", Arial, sans-serif'
       }}
     >
-      <svg viewBox="0 0 800 56" preserveAspectRatio="none" style={{ width: "100%", height: "34px", display: "block" }}>
-        <polygon points="0,0 800,0 745,50 0,6" fill="#22199b" />
-        <polygon points="0,0 295,12 0,24" fill="#22199b" />
+      <svg viewBox="0 18 1188 66" preserveAspectRatio="none" style={{ width: "100%", height: "32px", display: "block" }}>
+        <defs>
+          <linearGradient id="previewTopMain" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#0d0538" />
+            <stop offset="45%" stopColor="#230f9e" />
+            <stop offset="100%" stopColor="#230f9e" />
+          </linearGradient>
+          <linearGradient id="previewTopAccent" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#230f9e" />
+            <stop offset="100%" stopColor="#6052d4" />
+          </linearGradient>
+        </defs>
+        <polygon points="0,0 1188,0 1095,83.5" fill="url(#previewTopMain)" />
+        <polygon points="0,9 412.5,41.5 0,67.9375" fill="url(#previewTopAccent)" />
       </svg>
 
       <div style={{ padding: "14px 28px 20px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "20px", marginBottom: "22px" }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", maxWidth: "56%" }}>
-            {safeCompany.logoUrl ? (
+            {customLogo ? (
               <img
-                src={safeCompany.logoUrl}
+                src={customLogo}
                 alt={displayBrandName}
-                style={{ width: "68px", height: "60px", objectFit: "contain", flexShrink: 0 }}
+                style={{ width: "74px", height: "60px", objectFit: "contain", flexShrink: 0 }}
               />
             ) : isEdukkit ? (
-              <svg viewBox="0 0 110 92" style={{ width: "68px", height: "60px", flexShrink: 0 }}>
-                <path d="M38 22V14C38 9.5 41.6 6 46 6H64C68.4 6 72 9.5 72 14V22" fill="none" stroke="#22199b" strokeWidth="8" strokeLinecap="round" />
-                <path d="M22 22H88C98 22 104 29 104 39V64C104 75 96 84 84 85L68 86C61 86.5 57 82 55 78C53 82 49 86.5 42 86L26 85C14 84 6 75 6 64V39C6 29 12 22 22 22Z" fill="#22199b" />
-                <text x="55" y="66" textAnchor="middle" fontWeight="800" fontSize="52" fill="#f5e32b">e</text>
-              </svg>
+              <img
+                src={EDUKKIT_LOGO_DATA_URL}
+                alt="edukkit"
+                style={{ width: "74px", height: "60px", objectFit: "contain", flexShrink: 0 }}
+              />
             ) : (
               <svg viewBox="0 0 96 96" style={{ width: "60px", height: "60px", flexShrink: 0 }}>
-                <rect x="6" y="6" width="84" height="84" rx="20" fill="#22199b" />
+                <rect x="6" y="6" width="84" height="84" rx="20" fill="#230f9e" />
                 <text x="48" y="64" textAnchor="middle" fontWeight="800" fontSize="46" fill="#f5e32b">
                   {displayBrandName.charAt(0).toUpperCase()}
                 </text>
               </svg>
             )}
             <div>
-              <div style={{ fontSize: "26px", fontWeight: 800, color: "#22199b", lineHeight: 1.05, marginBottom: "6px" }}>
+              <div style={{ fontSize: "26px", fontWeight: 800, color: "#23259b", lineHeight: 1.05, marginBottom: "6px" }}>
                 {displayBrandName}
               </div>
               <div style={{ fontSize: "11px", lineHeight: 1.45, color: "#222222" }}>
@@ -110,7 +124,7 @@ export default function InvoiceSheetPreview({ bill, company }) {
 
         <div
           style={{
-            border: "1.5px solid #1e1860",
+            border: "1.5px solid #0d0538",
             padding: "8px 14px",
             display: "flex",
             justifyContent: "space-between",
@@ -130,11 +144,11 @@ export default function InvoiceSheetPreview({ bill, company }) {
         <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: "0 6px" }}>
           <thead>
             <tr>
-              <th style={{ background: "#22199b", color: "#fff", padding: "8px", fontSize: "11px", textAlign: "center", width: "10%" }}>NO</th>
-              <th style={{ background: "#22199b", color: "#fff", padding: "8px", fontSize: "11px", textAlign: "left", width: "47%" }}>DESCRIPTION</th>
-              <th style={{ background: "#22199b", color: "#fff", padding: "8px", fontSize: "11px", textAlign: "center", width: "14%" }}>PRICE</th>
-              <th style={{ background: "#22199b", color: "#fff", padding: "8px", fontSize: "11px", textAlign: "center", width: "12%" }}>QTY</th>
-              <th style={{ background: "#22199b", color: "#fff", padding: "8px", fontSize: "11px", textAlign: "center", width: "17%" }}>TOTAL</th>
+              <th style={{ background: "#230f9e", color: "#fff", padding: "8px", fontSize: "11px", textAlign: "center", width: "9%" }}>NO</th>
+              <th style={{ background: "#230f9e", color: "#fff", padding: "8px", fontSize: "11px", textAlign: "left", width: "47%" }}>DESCRIPTION</th>
+              <th style={{ background: "#230f9e", color: "#fff", padding: "8px", fontSize: "11px", textAlign: "center", width: "14%" }}>PRICE</th>
+              <th style={{ background: "#230f9e", color: "#fff", padding: "8px", fontSize: "11px", textAlign: "center", width: "12%" }}>QTY</th>
+              <th style={{ background: "#230f9e", color: "#fff", padding: "8px", fontSize: "11px", textAlign: "center", width: "18%" }}>TOTAL</th>
             </tr>
           </thead>
           <tbody>
@@ -180,18 +194,18 @@ export default function InvoiceSheetPreview({ bill, company }) {
             <span>{formatRupee(subtotal)}</span>
           </div>
           {discount > 0 ? (
-            <div style={{ background: "#f1f4ff", padding: "8px 14px", display: "flex", justifyContent: "space-between", fontSize: "12px", fontWeight: 600 }}>
+            <div style={{ background: "#f1f5ff", padding: "8px 14px", display: "flex", justifyContent: "space-between", fontSize: "12px", fontWeight: 600 }}>
               <span>DISCOUNT</span>
-              <span>-{formatRupee(discount)}</span>
+              <span>{formatRupee(discount)}</span>
             </div>
           ) : null}
           {shipping > 0 ? (
-            <div style={{ background: "#f1f4ff", padding: "8px 14px", display: "flex", justifyContent: "space-between", fontSize: "12px", fontWeight: 600 }}>
+            <div style={{ background: "#f1f5ff", padding: "8px 14px", display: "flex", justifyContent: "space-between", fontSize: "12px", fontWeight: 600 }}>
               <span>SHIPPING</span>
               <span>{formatRupee(shipping)}</span>
             </div>
           ) : null}
-          <div style={{ background: "#22199b", color: "#ffffff", padding: "9px 14px", display: "flex", justifyContent: "space-between", fontSize: "13px", fontWeight: 700 }}>
+          <div style={{ background: "#230f9e", color: "#ffffff", padding: "9px 14px", display: "flex", justifyContent: "space-between", fontSize: "13px", fontWeight: 700 }}>
             <span>Total</span>
             <span>{formatRupee(grandTotal)}</span>
           </div>
@@ -224,14 +238,36 @@ export default function InvoiceSheetPreview({ bill, company }) {
               <div>{bill.paymentMethod || "Bank / UPI"}</div>
             )}
           </div>
-          <div style={{ marginTop: "12px", fontSize: "11.5px", fontWeight: 700, color: "#22199b", letterSpacing: "0.3px" }}>
+          <div style={{ marginTop: "12px", fontSize: "11.5px", fontWeight: 600, color: "#230f9e", letterSpacing: "0.35px" }}>
             THANK YOU FOR YOUR BUSINESS
           </div>
+          {missingBankFields ? (
+            <div
+              style={{
+                marginTop: "10px",
+                padding: "8px 10px",
+                borderRadius: "6px",
+                background: "#fffbeb",
+                border: "1px solid #fde68a",
+                color: "#92400e",
+                fontSize: "11px"
+              }}
+            >
+              Bank Name, Account Number, IFSC, or UPI ID is blank for this company. Set them in{" "}
+              <strong>Settings → Company Profile</strong> (or <strong>Companies → Edit</strong>) to print all payment rows on PDFs.
+            </div>
+          ) : null}
         </div>
       </div>
 
       <svg viewBox="0 0 800 42" preserveAspectRatio="none" style={{ width: "100%", height: "24px", display: "block" }}>
-        <polygon points="0,4 460,42 0,42" fill="#22199b" />
+        <defs>
+          <linearGradient id="previewBottomGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#0d0538" />
+            <stop offset="100%" stopColor="#230f9e" />
+          </linearGradient>
+        </defs>
+        <polygon points="0,4 460,42 0,42" fill="url(#previewBottomGrad)" />
       </svg>
     </div>
   );
