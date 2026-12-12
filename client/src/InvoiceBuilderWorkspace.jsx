@@ -526,25 +526,25 @@ export default function InvoiceBuilderWorkspace({
 
             {/* Modern Line Items Table */}
             <div className="line-table-wrap">
-              <table className="master-data-table">
+              <table className="master-data-table invoice-line-table">
                 <thead>
                   <tr>
-                    <th style={{ width: "35px" }}>#</th>
-                    <th>Product / Item Description</th>
-                    <th style={{ width: "90px" }}>Stock</th>
-                    <th style={{ width: "70px" }}>Qty</th>
-                    <th style={{ width: "70px" }}>Unit</th>
-                    <th style={{ width: "95px" }}>Price (₹)</th>
-                    <th style={{ width: "70px" }}>Disc %</th>
-                    <th style={{ width: "70px" }}>Tax %</th>
-                    <th style={{ width: "100px" }}>Total</th>
-                    <th style={{ width: "70px", textAlign: "right" }}>Actions</th>
+                    <th style={{ width: "36px", textAlign: "center" }}>#</th>
+                    <th style={{ minWidth: "210px" }}>Product / Item Description</th>
+                    <th style={{ width: "80px", textAlign: "center" }}>Stock</th>
+                    <th style={{ width: "70px", textAlign: "right" }}>Qty</th>
+                    <th style={{ width: "84px" }}>Unit</th>
+                    <th style={{ width: "96px", textAlign: "right" }}>Price (₹)</th>
+                    <th style={{ width: "70px", textAlign: "right" }}>Disc %</th>
+                    <th style={{ width: "70px", textAlign: "right" }}>Tax %</th>
+                    <th style={{ width: "96px", textAlign: "right" }}>Total</th>
+                    <th style={{ width: "76px", textAlign: "right" }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {calculatedItems.map((item, idx) => (
                     <tr key={item.id}>
-                      <td>{idx + 1}</td>
+                      <td style={{ textAlign: "center" }}>{idx + 1}</td>
                       <td>
                         <input
                           type="text"
@@ -555,7 +555,7 @@ export default function InvoiceBuilderWorkspace({
                           required
                         />
                       </td>
-                      <td>
+                      <td style={{ textAlign: "center" }}>
                         <span className={`inv-badge ${item.isStockLow ? "badge-out" : "badge-ok"}`}>
                           {item.availableStock} PCS
                         </span>
@@ -613,7 +613,7 @@ export default function InvoiceBuilderWorkspace({
                           onChange={(e) => updateLineField(idx, "tax", Number(e.target.value))}
                         />
                       </td>
-                      <td>
+                      <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                         <strong>{currency(item.lineTotal)}</strong>
                       </td>
                       <td style={{ textAlign: "right" }}>
@@ -704,7 +704,8 @@ export default function InvoiceBuilderWorkspace({
                 <input
                   type="number"
                   min="0"
-                  style={{ width: "90px", textAlign: "right", padding: "4px 8px" }}
+                  className="line-input"
+                  style={{ width: "100px" }}
                   value={globalDiscount}
                   onChange={(e) => setGlobalDiscount(Number(e.target.value))}
                 />
@@ -715,7 +716,8 @@ export default function InvoiceBuilderWorkspace({
                 <input
                   type="number"
                   min="0"
-                  style={{ width: "90px", textAlign: "right", padding: "4px 8px" }}
+                  className="line-input"
+                  style={{ width: "100px" }}
                   value={shippingCharge}
                   onChange={(e) => setShippingCharge(Number(e.target.value))}
                 />
@@ -731,7 +733,8 @@ export default function InvoiceBuilderWorkspace({
                 <input
                   type="number"
                   min="0"
-                  style={{ width: "100px", textAlign: "right", padding: "6px 8px", fontWeight: "700" }}
+                  className="line-input"
+                  style={{ width: "110px", fontWeight: "700" }}
                   value={paidAmount}
                   onChange={(e) => setPaidAmount(Number(e.target.value))}
                 />

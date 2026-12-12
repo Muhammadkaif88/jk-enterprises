@@ -5058,3 +5058,89 @@ textarea:focus {
     grid-column: span 1;
   }
 }
+
+/* ==========================================
+   INVOICE BUILDER TABLE & COMPACT INPUT FIXES
+   (Must sit after the global input[type] rule)
+   ========================================== */
+input[type="text"].inventory-search-input {
+  height: 42px;
+  min-height: 42px;
+  padding: 0 36px 0 40px;
+  border-radius: 10px;
+}
+
+.invoice-builder-workspace .builder-left-col {
+  min-width: 0;
+  flex: 1 1 68% !important;
+}
+
+.invoice-builder-workspace .builder-right-sticky {
+  min-width: 280px;
+  flex: 0 0 30% !important;
+}
+
+.invoice-builder-workspace .line-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.invoice-line-table {
+  width: 100%;
+  min-width: 820px;
+  border-collapse: collapse;
+}
+
+.invoice-line-table th {
+  padding: 10px 8px;
+  white-space: nowrap;
+  font-size: 11px;
+  letter-spacing: 0.3px;
+}
+
+.invoice-line-table td {
+  padding: 8px 6px;
+  vertical-align: middle;
+}
+
+input[type="text"].line-input,
+input[type="number"].line-input,
+select.line-select {
+  width: 100%;
+  min-height: 36px;
+  height: 36px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.2;
+  box-sizing: border-box;
+}
+
+input[type="number"].line-input {
+  text-align: right;
+  padding: 6px 6px;
+}
+
+select.line-select {
+  padding: 6px 24px 6px 8px;
+}
+
+.invoice-line-table .inv-badge {
+  white-space: nowrap;
+  display: inline-block;
+}
+
+@media (max-width: 1100px) {
+  .invoice-builder-workspace .billing-dashboard-grid {
+    flex-direction: column;
+  }
+  .invoice-builder-workspace .builder-left-col,
+  .invoice-builder-workspace .builder-right-sticky {
+    flex: 1 1 100% !important;
+    width: 100%;
+    position: static !important;
+  }
+}
