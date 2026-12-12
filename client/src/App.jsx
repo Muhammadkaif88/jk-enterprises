@@ -2253,6 +2253,8 @@ export default function App() {
   useEffect(() => {
     if (!canManageTasks && !["employee-home", "today", "data-sheet", "my-tasks", "over-due", "urgent"].includes(taskView)) {
       setTaskView("employee-home");
+    } else if (canManageTasks && !["add", "board", "data", "worksheet"].includes(taskView)) {
+      setTaskView("board");
     }
   }, [canManageTasks, taskView]);
 

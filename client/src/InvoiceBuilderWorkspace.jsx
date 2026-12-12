@@ -369,8 +369,8 @@ export default function InvoiceBuilderWorkspace({
 
       {/* 2. Main 70% / 30% Two-Column Layout */}
       <div className="billing-dashboard-grid" style={{ alignItems: "flex-start" }}>
-        {/* LEFT COLUMN (70%) — INVOICE BUILDER */}
-        <div className="builder-left-col" style={{ flex: "0 0 68%", display: "flex", flexDirection: "column", gap: "16px" }}>
+        {/* LEFT COLUMN — INVOICE BUILDER */}
+        <div className="builder-left-col" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
           {/* SECTION 1: Invoice Information */}
           <div className="drawer-card-section" style={{ background: "#ffffff" }}>
             <div className="drawer-card-header">
@@ -684,8 +684,8 @@ export default function InvoiceBuilderWorkspace({
           </div>
         </div>
 
-        {/* RIGHT COLUMN (30% STICKY PANEL) — INVOICE SUMMARY & PAYMENT */}
-        <div className="builder-right-sticky" style={{ flex: "0 0 30%", position: "sticky", top: "16px" }}>
+        {/* RIGHT COLUMN — INVOICE SUMMARY & PAYMENT */}
+        <div className="builder-right-sticky" style={{ position: "sticky", top: "16px" }}>
           <div className="drawer-card-section" style={{ background: "#ffffff", boxShadow: "var(--shadow-md)" }}>
             <div className="drawer-card-header">
               <span className="section-icon">💰</span>
@@ -761,7 +761,7 @@ export default function InvoiceBuilderWorkspace({
             </div>
 
             {/* Action Buttons Stack */}
-            <div className="drawer-sticky-footer" style={{ flexDirection: "column", gap: "8px", marginTop: "20px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "18px", paddingTop: "14px", borderTop: "1px solid #e2e8f0" }}>
               <button
                 type="button"
                 className="btn-primary"

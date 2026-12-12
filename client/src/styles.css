@@ -4781,6 +4781,9 @@ details:not([open]) > summary .accounting-disclosure { transform: rotate(-90deg)
 
 /* 1. BUTTON SYSTEM */
 .btn-primary {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
   background: var(--ink);
   color: #ffffff;
   border: 1px solid var(--ink);
@@ -4806,6 +4809,9 @@ details:not([open]) > summary .accounting-disclosure { transform: rotate(-90deg)
 }
 
 .btn-secondary {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
   background: #ffffff;
   color: var(--ink);
   border: 1px solid var(--line);
@@ -4829,6 +4835,9 @@ details:not([open]) > summary .accounting-disclosure { transform: rotate(-90deg)
 }
 
 .btn-danger {
+  width: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
   background: #fef2f2;
   color: #dc2626;
   border: 1px solid #fecaca;
@@ -4851,15 +4860,12 @@ details:not([open]) > summary .accounting-disclosure { transform: rotate(-90deg)
   transform: translateY(-1px);
 }
 
-/* 2. FORM INPUT & DROPDOWN SYSTEM */
-input[type="text"],
-input[type="number"],
-input[type="email"],
-input[type="tel"],
-input[type="password"],
-input[type="date"],
-select,
-textarea {
+/* 2. FORM INPUT & DROPDOWN SYSTEM (zero-specificity :where() so component inputs like .line-input / .inventory-search-input override cleanly) */
+:where(
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea
+) {
   width: 100%;
   box-sizing: border-box;
   border-radius: 10px;
@@ -5070,6 +5076,10 @@ textarea:focus {
 .task-form-card textarea,
 .task-form-card button[type="submit"] {
   grid-column: 1 / -1;
+}
+
+.project-form {
+  align-items: stretch;
 }
 
 .project-form .form-row {
@@ -5443,7 +5453,14 @@ select.edit-input {
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
-/* Accounting Filter Bar Alignment */
+/* Accounting Summary & Filter Bar Alignment */
+.accounting-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  overflow: visible;
+}
+
 .accounting-filter-primary {
   display: grid;
   grid-template-columns: minmax(200px, 1.6fr) repeat(2, minmax(150px, 1fr)) auto;
@@ -5519,14 +5536,21 @@ input[type="text"].inventory-search-input {
   border-radius: 10px;
 }
 
+.invoice-builder-workspace .billing-dashboard-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 18px;
+  align-items: start;
+}
+
 .invoice-builder-workspace .builder-left-col {
   min-width: 0;
-  flex: 1 1 68% !important;
+  width: 100%;
 }
 
 .invoice-builder-workspace .builder-right-sticky {
-  min-width: 280px;
-  flex: 0 0 30% !important;
+  min-width: 0;
+  width: 100%;
 }
 
 .invoice-builder-workspace .line-table-wrap {
@@ -5536,7 +5560,7 @@ input[type="text"].inventory-search-input {
 
 .invoice-line-table {
   width: 100%;
-  min-width: 820px;
+  min-width: 780px;
   border-collapse: collapse;
 }
 
@@ -5560,7 +5584,7 @@ select.line-select {
   height: 36px;
   padding: 6px 8px;
   border-radius: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid #cbd5e1;
   background: #ffffff;
   color: var(--ink);
   font-size: 13px;
@@ -5574,7 +5598,8 @@ input[type="number"].line-input {
 }
 
 select.line-select {
-  padding: 6px 24px 6px 8px;
+  padding: 6px 18px 6px 6px;
+  min-width: 74px;
 }
 
 .invoice-line-table .inv-badge {
@@ -5582,14 +5607,11 @@ select.line-select {
   display: inline-block;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1120px) {
   .invoice-builder-workspace .billing-dashboard-grid {
-    flex-direction: column;
+    grid-template-columns: 1fr;
   }
-  .invoice-builder-workspace .builder-left-col,
   .invoice-builder-workspace .builder-right-sticky {
-    flex: 1 1 100% !important;
-    width: 100%;
     position: static !important;
   }
 }
