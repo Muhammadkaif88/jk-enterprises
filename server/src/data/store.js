@@ -258,8 +258,24 @@ function normalizeTask(task) {
     secondaryAssigneeId: 0,
     secondaryAssigneeName: "",
     assigneeNames: "",
+    assignedBy: "",
+    checklist: [],
     ...task
   });
+
+  const checklist = Array.isArray(normalizedTask.checklist)
+    ? normalizedTask.checklist
+        .map((item, idx) => {
+          const text = String(item?.text ?? item ?? "").trim();
+          if (!text) return null;
+          return {
+            id: String(item?.id || `step-${idx + 1}`),
+            text,
+            done: Boolean(item?.done)
+          };
+        })
+        .filter(Boolean)
+    : [];
 
   return {
     ...normalizedTask,
@@ -267,7 +283,8 @@ function normalizeTask(task) {
     secondaryAssigneeName: normalizedTask.secondaryAssigneeName || "",
     assigneeNames:
       normalizedTask.assigneeNames ||
-      [normalizedTask.assigneeName, normalizedTask.secondaryAssigneeName].filter(Boolean).join(", ")
+      [normalizedTask.assigneeName, normalizedTask.secondaryAssigneeName].filter(Boolean).join(", "),
+    checklist
   };
 }
 
@@ -382,7 +399,8 @@ function normalizeUser(user) {
       baseUser.secondaryCompanyId && currentCompanies.some((entry) => entry.id === Number(baseUser.secondaryCompanyId))
         ? getCompanyMeta(baseUser.secondaryCompanyId).name
         : baseUser.secondaryCompanyName || "",
-    approvalStatus: normalizedUser.approvalStatus || "approved"
+    approvalStatus: normalizedUser.approvalStatus || "approved",
+    canAssignTasks: Boolean(normalizedUser.canAssignTasks)
   };
 }
 

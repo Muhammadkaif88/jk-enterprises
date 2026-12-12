@@ -6,7 +6,7 @@ import SettingsWorkspace from "./SettingsWorkspace";
 import RevenueWorkspace from "./RevenueWorkspace";
 import ExecutiveDashboardWorkspace from "./ExecutiveDashboardWorkspace";
 import GlobalSearchModal from "./GlobalSearchModal";
-import NotificationCenterDrawer from "./NotificationCenterDrawer";
+import NotificationCenterDrawer, { computeTaskAlerts } from "./NotificationCenterDrawer";
 import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
 const API_URL = import.meta.env.VITE_API_URL ||
@@ -1577,6 +1577,7 @@ export default function App() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => localStorage.getItem("erp_sidebar_collapsed") === "true");
   const [isGlobalSearchOpen, setIsGlobalSearchOpen] = useState(false);
   const [isNotificationCenterOpen, setIsNotificationCenterOpen] = useState(false);
+  const [reminderDismissed, setReminderDismissed] = useState(false);
   const [allCompanies, setAllCompanies] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [selectedCompany, setSelectedCompany] = useState(() => {
@@ -2026,7 +2027,19 @@ export default function App() {
   }, [projectRows, projectSearch]);
 
   const restrictedFinance = !canViewFinance;
-  const canManageTasks = role === "admin" || role === "manager";
+  const canManageTasks =
+    role === "admin" ||
+    role === "manager" ||
+    Boolean(user?.canAssignTasks) ||
+    Boolean(currentStaffMember?.canAssignTasks);
+  const taskAlerts = useMemo(
+    () => computeTaskAlerts(tasks, currentStaffMember, canManageTasks),
+    [tasks, currentStaffMember, canManageTasks]
+  );
+  const myTaskReminders = useMemo(
+    () => taskAlerts.filter((a) => a.id.startsWith("TASK-OVERDUE-") || a.id.startsWith("TASK-DUE-") || a.id.startsWith("TASK-NEW-")),
+    [taskAlerts]
+  );
   const filteredInventory = useMemo(() => {
     const query = inventorySearch.trim().toLowerCase();
     if (!query) {
@@ -2253,7 +2266,7 @@ export default function App() {
   useEffect(() => {
     if (!canManageTasks && !["employee-home", "today", "data-sheet", "my-tasks", "over-due", "urgent"].includes(taskView)) {
       setTaskView("employee-home");
-    } else if (canManageTasks && !["add", "board", "data", "worksheet"].includes(taskView)) {
+    } else if (canManageTasks && !["add", "board", "my-tasks", "data", "worksheet"].includes(taskView)) {
       setTaskView("board");
     }
   }, [canManageTasks, taskView]);
@@ -2397,7 +2410,44 @@ export default function App() {
     }
   };
 
+  function renderTaskChecklist(task, canToggle) {
+    const steps = Array.isArray(task.checklist) ? task.checklist : [];
+    if (!steps.length) return null;
+    const doneCount = steps.filter((step) => step.done).length;
+    const pct = Math.round((doneCount / steps.length) * 100);
+
+    return (
+      <div className="task-checklist-box">
+        <div className="task-checklist-head">
+          <span>Checklist Progress</span>
+          <span>{doneCount}/{steps.length} ({pct}%)</span>
+        </div>
+        <div className="task-progress-track">
+          <div className={`task-progress-fill ${pct === 100 ? "complete" : ""}`} style={{ width: `${pct}%` }} />
+        </div>
+        {steps.map((step) => (
+          <label key={step.id} className={`task-check-item ${step.done ? "done" : ""}`}>
+            <input
+              type="checkbox"
+              checked={Boolean(step.done)}
+              disabled={!canToggle || task.status === "done"}
+              onChange={() => {
+                const nextChecklist = steps.map((entry) =>
+                  entry.id === step.id ? { ...entry, done: !entry.done } : entry
+                );
+                handleAction("PUT", `/tasks/${task.id}`, { checklist: nextChecklist });
+              }}
+            />
+            <span>{step.text}</span>
+          </label>
+        ))}
+      </div>
+    );
+  }
+
   function renderEmployeeTaskCard(task) {
+    const steps = Array.isArray(task.checklist) ? task.checklist : [];
+    const allStepsDone = steps.length > 0 && steps.every((s) => s.done);
     return (
       <article key={task.id} className="task-card">
         <div className="task-card-top">
@@ -2405,11 +2455,13 @@ export default function App() {
           <span className={`task-priority task-priority-${String(task.priority).toLowerCase()}`}>{task.priority}</span>
         </div>
         <p className="task-meta">Staff: {task.assigneeNames || task.assigneeName || "Unassigned"}</p>
+        {task.assignedBy ? <p className="task-meta">Assigned By: {task.assignedBy}</p> : null}
         <p className="task-meta">Project: {task.projectName || "No project linked"}</p>
         <p className="task-meta">Status: {task.status}</p>
         <p className="task-meta">Start: {task.startDate || "Not set"}</p>
         <p className="task-meta">Due: {task.dueDate || "No due date"}</p>
         <p className="task-copy">{task.description || "No description provided."}</p>
+        {renderTaskChecklist(task, true)}
         <div className="task-card-actions">
           <button
             type="button"
@@ -2417,7 +2469,7 @@ export default function App() {
             disabled={task.status !== "todo"}
             onClick={() => handleAction("PUT", `/tasks/${task.id}`, { status: "in-progress" })}
           >
-            In Progress
+            ▶ Start
           </button>
           <button
             type="button"
@@ -2425,11 +2477,11 @@ export default function App() {
             disabled={!["in-progress", "review"].includes(task.status)}
             onClick={() => handleAction("PUT", `/tasks/${task.id}`, { status: "review" })}
           >
-            Review
+            {allStepsDone ? "✓ Submit for Review" : "Send to Review"}
           </button>
         </div>
-        {task.status === "review" ? <p className="task-meta">Waiting for admin approval.</p> : null}
-        {task.status === "done" ? <p className="task-meta">Approved complete.</p> : null}
+        {task.status === "review" ? <p className="task-meta">Waiting for admin/manager approval.</p> : null}
+        {task.status === "done" ? <p className="task-meta">✅ Approved complete.</p> : null}
       </article>
     );
   }
@@ -2545,10 +2597,14 @@ export default function App() {
               className="btn-secondary"
               style={{ padding: "6px 10px", fontSize: "14px", position: "relative" }}
               onClick={() => setIsNotificationCenterOpen(true)}
-              title="Notifications"
+              title="Notifications & Task Reminders"
             >
               🔔
-              <span className="notification-badge-dot" />
+              {taskAlerts.length > 0 ? (
+                <span className="bell-count-badge">{taskAlerts.length}</span>
+              ) : (
+                <span className="notification-badge-dot" />
+              )}
             </button>
 
             <div className="company-selector-pill">
@@ -2590,7 +2646,50 @@ export default function App() {
           inventory={inventory}
           billing={billing}
           accounting={finance}
+          tasks={tasks}
+          currentStaffMember={currentStaffMember}
+          canManageTasks={canManageTasks}
+          onNavigateSection={(sectionId) => {
+            setActiveSection(sectionId);
+            if (sectionId === "tasks") {
+              setTaskView(canManageTasks ? "board" : "my-tasks");
+            }
+          }}
         />
+
+        {!reminderDismissed && myTaskReminders.length > 0 && activeSection !== "tasks" ? (
+          <div className={`task-reminder-banner ${myTaskReminders.some((r) => r.type === "danger") ? "urgent" : ""}`}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <strong>
+                {myTaskReminders.some((r) => r.type === "danger") ? "🔥 Task Reminder:" : "📌 Assigned Tasks:"}
+              </strong>
+              <span>
+                You have <strong>{myTaskReminders.length}</strong> active task reminder{myTaskReminders.length === 1 ? "" : "s"} ({myTaskReminders[0].title}).
+              </span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ minHeight: "32px", padding: "6px 12px", fontSize: "12.5px" }}
+                onClick={() => {
+                  setActiveSection("tasks");
+                  setTaskView("my-tasks");
+                }}
+              >
+                Open My Tasks →
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setReminderDismissed(true)}
+                title="Dismiss reminder"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {message ? <div className="alert">{message}</div> : null}
 
@@ -3494,6 +3593,13 @@ export default function App() {
                     <label>Per Day Wage (₹) *</label>
                     <input name="dailyWage" type="number" placeholder="Daily wage amount" required />
                   </div>
+                  <div className="form-group">
+                    <label>Task Assign Access (Admin Permission)</label>
+                    <select name="canAssignTasks" defaultValue="false">
+                      <option value="false">No (Standard Staff)</option>
+                      <option value="true">Yes (Can Assign Tasks)</option>
+                    </select>
+                  </div>
                   <button type="submit">Add Staff</button>
                 </form>
               ) : (
@@ -3515,6 +3621,24 @@ export default function App() {
                         label: "Extra Access",
                         options: [{ value: "", label: "No extra access" }, ...companies.map((company) => ({ value: String(company.id), label: company.name }))],
                         render: (row) => row.secondaryCompanyName || "No extra access"
+                      }
+                    ]
+                    : []),
+                  ...(isAdmin
+                    ? [
+                      {
+                        key: "canAssignTasks",
+                        label: "Task Assign Access",
+                        options: [
+                          { value: "false", label: "No" },
+                          { value: "true", label: "Yes (Can Assign)" }
+                        ],
+                        render: (row) =>
+                          row.role === "admin" || row.role === "manager" || row.canAssignTasks ? (
+                            <span className="inv-badge badge-ok">✓ Can Assign</span>
+                          ) : (
+                            <span style={{ color: "var(--muted)" }}>—</span>
+                          )
                       }
                     ]
                     : []),
@@ -3861,8 +3985,9 @@ export default function App() {
               {canManageTasks ? (
                 <div className="task-topbar">
                   {[
-                    ["add", "Add Task"],
                     ["board", "Board"],
+                    ["add", "+ Assign Task"],
+                    ["my-tasks", `My Tasks (${employeeTaskViews.myTasks.length})`],
                     ["data", "Task Data"],
                     ["worksheet", "Employee Worksheet"]
                   ].map(([key, label]) => (
@@ -3977,7 +4102,16 @@ export default function App() {
                       <textarea name="description" placeholder="Task description" className="task-description-area" required />
                     </div>
 
-                    <button type="submit" style={{ gridColumn: "1 / -1" }}>Create Task</button>
+                    <div className="form-group wide">
+                      <label>Task Checklist / Steps (Optional — one step per line, staff can tick each step as done)</label>
+                      <textarea
+                        name="checklistText"
+                        rows={4}
+                        placeholder={"Circuit design & schematic\nComponent soldering & assembly\nFirmware upload & testing\nFinal QC & packing"}
+                      />
+                    </div>
+
+                    <button type="submit" style={{ gridColumn: "1 / -1" }}>Create & Assign Task</button>
                   </div>
                 </form>
               ) : null}
@@ -4004,18 +4138,20 @@ export default function App() {
                                 <span className={`task-priority task-priority-${String(task.priority).toLowerCase()}`}>{task.priority}</span>
                               </div>
                               <p className="task-meta">Staff: {task.assigneeNames || task.assigneeName || "Unassigned"}</p>
+                              {task.assignedBy ? <p className="task-meta">Assigned By: {task.assignedBy}</p> : null}
                               <p className="task-meta">Project: {task.projectName || "No project linked"}</p>
                               <p className="task-meta">Start: {task.startDate || "Not set"}</p>
                               <p className="task-meta">Due: {task.dueDate || "No due date"}</p>
                               <p className="task-copy">{task.description || "No description provided."}</p>
-                              {statusKey === "review" && isAdmin ? (
+                              {renderTaskChecklist(task, true)}
+                              {statusKey === "review" && (isAdmin || canManageTasks) ? (
                                 <div className="task-card-actions">
                                   <button
                                     type="button"
                                     className="save-row-btn"
                                     onClick={() => handleAction("PUT", `/tasks/${task.id}`, { status: "done" })}
                                   >
-                                    Approve Complete
+                                    ✓ Approve Complete
                                   </button>
                                 </div>
                               ) : null}
@@ -4161,12 +4297,12 @@ export default function App() {
                 </section>
               ) : null}
 
-              {!canManageTasks && taskView === "my-tasks" ? (
+              {taskView === "my-tasks" ? (
                 <section className="analytics-card">
                   <div className="analytics-card-head">
                     <div>
                       <p className="kicker">My Tasks</p>
-                      <h3>Assigned Works</h3>
+                      <h3>Assigned Works (Tick steps as you finish)</h3>
                     </div>
                   </div>
                   <div className="employee-task-grid">

@@ -7,6 +7,10 @@ import { hashPassword, MIN_PASSWORD_LENGTH } from "../security/passwords.js";
 
 export const teamRouter = Router();
 
+function parseBool(value) {
+  return value === true || value === "true" || value === "yes" || value === "1" || value === 1;
+}
+
 function buildUserAccount(member, password) {
   return {
     fullName: member.fullName,
@@ -15,6 +19,7 @@ function buildUserAccount(member, password) {
     password: hashPassword(password),
     role: member.role,
     staffCategory: member.staffCategory,
+    canAssignTasks: Boolean(member.canAssignTasks),
     companyId: member.companyId,
     companyName: member.companyName,
     secondaryCompanyId: member.secondaryCompanyId || null,
@@ -60,6 +65,7 @@ teamRouter.post("/", authorize("admin"), (req, res) => {
     phone: req.body.phone || "",
     role: req.body.role || "technician",
     staffCategory: req.body.staffCategory || "",
+    canAssignTasks: parseBool(req.body.canAssignTasks),
     secondaryCompanyId: secondaryCompany && secondaryCompany.id !== company.id ? secondaryCompany.id : null,
     secondaryCompanyName: secondaryCompany && secondaryCompany.id !== company.id ? secondaryCompany.name : "",
     expertise: req.body.expertise || "",
@@ -98,6 +104,7 @@ teamRouter.put("/:id", authorize("manager"), (req, res) => {
       differs(req.body.staffCategory, member.staffCategory) ||
       differs(req.body.email, member.email) ||
       differs(req.body.secondaryCompanyId, member.secondaryCompanyId) ||
+      (req.body.canAssignTasks !== undefined && parseBool(req.body.canAssignTasks) !== Boolean(member.canAssignTasks)) ||
       (req.body.dailyWage !== undefined && Number(req.body.dailyWage) !== Number(member.dailyWage || 0)) ||
       (req.body.salary !== undefined && Number(req.body.salary) !== Number(member.dailyWage || 0)) ||
       Boolean(req.body.password);
@@ -120,6 +127,8 @@ teamRouter.put("/:id", authorize("manager"), (req, res) => {
     phone: req.body.phone ?? member.phone,
     role: req.body.role ?? member.role,
     staffCategory: req.body.staffCategory ?? member.staffCategory,
+    canAssignTasks:
+      req.body.canAssignTasks !== undefined ? parseBool(req.body.canAssignTasks) : Boolean(member.canAssignTasks),
     secondaryCompanyId:
       req.body.secondaryCompanyId !== undefined
         ? secondaryCompany && secondaryCompany.id !== Number(member.companyId)
@@ -147,6 +156,7 @@ teamRouter.put("/:id", authorize("manager"), (req, res) => {
       phone: member.phone || linkedUser.phone || "",
       role: member.role,
       staffCategory: member.staffCategory,
+      canAssignTasks: Boolean(member.canAssignTasks),
       companyId: member.companyId,
       companyName: member.companyName,
       secondaryCompanyId: member.secondaryCompanyId || null,
