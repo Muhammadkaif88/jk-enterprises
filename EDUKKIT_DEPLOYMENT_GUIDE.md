@@ -106,3 +106,17 @@ Run step 3 against the production URL. Open the site, log in, click through the 
 ## 8. Afterwards (owner actions)
 Make the repository private; change any password that appeared in the old `db.json` history; revoke the GitHub
 token used for this work; confirm the leaked Supabase/Cloudflare keys were rotated.
+
+## 9. Optional: Enable Project Vault Automatic Google Drive Save
+When these 4 variables are added in **Vercel → Settings → Environment Variables** (Production), every project
+and uploaded file in **Project Vault** is automatically saved into a subfolder inside your Google Drive folder
+(alongside Cloudflare R2):
+
+| Variable | Value |
+|---|---|
+| `GOOGLE_DRIVE_FOLDER_ID` | ID from your Google Drive folder URL (`https://drive.google.com/drive/folders/<THIS_ID>`) |
+| `GOOGLE_DRIVE_CLIENT_ID` | Google Cloud Console → APIs & Services → Credentials → OAuth 2.0 Client ID (Web application) |
+| `GOOGLE_DRIVE_CLIENT_SECRET` | Matching OAuth 2.0 Client Secret |
+| `GOOGLE_DRIVE_REFRESH_TOKEN` | Refresh token with `https://www.googleapis.com/auth/drive.file` scope (from OAuth Playground) |
+
+If these variables are not set, Project Vault continues saving normally to Cloudflare R2 / database.

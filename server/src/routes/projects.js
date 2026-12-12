@@ -2,6 +2,11 @@ import { Router } from "express";
 import { authorize } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
+import {
+  getGoogleDriveStatus,
+  isGoogleDriveConfigured,
+  syncProjectToGoogleDrive
+} from "../services/googleDrive.js";
 
 export const projectsRouter = Router();
 
@@ -18,7 +23,11 @@ projectsRouter.get("/", authorize("technician"), (req, res) => {
   res.json(scopeRecords(active, getRequestedCompanyId(req)));
 });
 
-projectsRouter.post("/", authorize("technician"), (req, res) => {
+projectsRouter.get("/drive-status", authorize("technician"), (_req, res) => {
+  res.json(getGoogleDriveStatus());
+});
+
+projectsRouter.post("/", authorize("technician"), async (req, res) => {
   const db = readDb();
   const company = resolveCompany(db, req.body.companyId);
   if (!company) {
@@ -58,8 +67,28 @@ projectsRouter.post("/", authorize("technician"), (req, res) => {
       quantity: Number(item.quantity)
     })),
     ideaSourceId: req.body.ideaSourceId || null,
+    driveFolderId: "",
+    driveSyncedAt: "",
+    driveSyncError: "",
     createdAt: new Date().toISOString()
   };
+
+  if (isGoogleDriveConfigured()) {
+    try {
+      const synced = await syncProjectToGoogleDrive(project);
+      if (synced) {
+        project.driveFolderId = synced.folderId;
+        project.driveSyncedAt = synced.syncedAt;
+        project.driveSyncError = "";
+        if (!project.googleDriveUrl) {
+          project.googleDriveUrl = synced.folderUrl;
+        }
+      }
+    } catch (err) {
+      console.error("Google Drive auto-sync failed (project still saved to DB/R2):", err.message);
+      project.driveSyncError = err.message || "Google Drive sync failed";
+    }
+  }
 
   db.projects.unshift(project);
 
@@ -107,6 +136,34 @@ projectsRouter.put("/:id", authorize("technician"), (req, res) => {
 
   writeDb(db);
   res.json(project);
+});
+
+projectsRouter.post("/:id/sync-drive", authorize("technician"), async (req, res) => {
+  if (!isGoogleDriveConfigured()) {
+    return res.status(400).json({
+      message: "Google Drive auto-save is not configured yet. Add GOOGLE_DRIVE_* keys in Vercel Environment Variables."
+    });
+  }
+  const db = readDb();
+  const project = db.projects.find((entry) => entry.id === Number(req.params.id));
+  if (!project || project.isDeleted) {
+    return res.status(404).json({ message: "Project not found." });
+  }
+  try {
+    const synced = await syncProjectToGoogleDrive(project);
+    project.driveFolderId = synced.folderId;
+    project.driveSyncedAt = synced.syncedAt;
+    project.driveSyncError = "";
+    if (!project.googleDriveUrl) {
+      project.googleDriveUrl = synced.folderUrl;
+    }
+    writeDb(db);
+    return res.json(project);
+  } catch (err) {
+    project.driveSyncError = err.message || "Google Drive sync failed";
+    writeDb(db);
+    return res.status(502).json({ message: `Google Drive sync failed: ${err.message}` });
+  }
 });
 
 projectsRouter.delete("/:id", authorize("technician"), (req, res) => {

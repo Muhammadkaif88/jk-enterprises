@@ -1627,6 +1627,7 @@ export default function App() {
   const [selectedCircuitFiles, setSelectedCircuitFiles] = useState([]);
   const [selectedProjectFiles, setSelectedProjectFiles] = useState([]);
   const [selectedIdeaFiles, setSelectedIdeaFiles] = useState([]);
+  const [driveStatus, setDriveStatus] = useState({ configured: false, mode: null });
 
   const role = user?.role || "guest";
   const staffCategory = user?.staffCategory || "";
@@ -1828,7 +1829,8 @@ export default function App() {
         api("/staff-tracking/summary"),
         api("/tasks"),
         api("/print-orders"),
-        canManagePeople ? api("/print-orders/alerts") : Promise.resolve([])
+        canManagePeople ? api("/print-orders/alerts") : Promise.resolve([]),
+        api("/projects/drive-status").catch(() => ({ configured: false, mode: null }))
       ]);
 
       setAllCompanies(baseRequests[0]);
@@ -1847,6 +1849,7 @@ export default function App() {
       setTasks(baseRequests[10]);
       setPrintOrders(baseRequests[11]);
       setPrintAlerts(baseRequests[12]);
+      setDriveStatus(baseRequests[13] || { configured: false, mode: null });
 
       if (canViewFinance) {
         const [financeRows, financeTotals, investmentRows, billingRows, revSummary] = await Promise.all([
@@ -2816,7 +2819,29 @@ export default function App() {
         ) : null}
 
         {activeSection === "projects" ? (
-          <SectionCard title="Project Vault" kicker="Simple project document">
+          <SectionCard title="Project Vault" kicker="Cloudflare R2 + Google Drive Auto-Save">
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                flexWrap: "wrap",
+                padding: "10px 14px",
+                marginBottom: "16px",
+                borderRadius: "10px",
+                background: driveStatus.configured ? "#f0fdf4" : "#f8fafc",
+                border: `1px solid ${driveStatus.configured ? "#bbf7d0" : "#e2e8f0"}`,
+                fontSize: "12.5px",
+                color: driveStatus.configured ? "#166534" : "#475569"
+              }}
+            >
+              <span>
+                {driveStatus.configured
+                  ? "☁️ Google Drive Auto-Save is ACTIVE — every new project & uploaded file is automatically saved into a Google Drive folder (+ Cloudflare R2)."
+                  : "☁️ Google Drive Auto-Save is ready — direct uploads currently save to Cloudflare R2 / DB. Add GOOGLE_DRIVE_* keys in Vercel to auto-save directly into your Google Drive folder."}
+              </span>
+            </div>
             <form
               className="project-form"
               onSubmit={async (event) => {
@@ -2841,14 +2866,14 @@ export default function App() {
               <div className="project-form-section">
                 <p className="kicker">Project Name</p>
                 <input name="projectName" placeholder="Project name" required />
-                <p className="kicker" style={{ marginTop: "8px" }}>Google Drive Folder / File Link (Optional)</p>
+                <p className="kicker" style={{ marginTop: "8px" }}>Extra Google Drive Link (Optional — for very large files/videos)</p>
                 <input
                   name="googleDriveUrl"
                   type="url"
                   placeholder="https://drive.google.com/drive/folders/..."
                 />
                 <small style={{ color: "var(--muted)", fontSize: "12px" }}>
-                  Direct uploads save to Cloudflare R2; paste a Google Drive link for large project folders/videos.
+                  Leave blank to auto-create a Google Drive folder when Drive Auto-Save is enabled, or paste your own Drive link for huge files.
                 </small>
               </div>
 
@@ -3091,9 +3116,9 @@ export default function App() {
                 </div>
 
                 <div className="project-document-section">
-                  <strong>Google Drive Folder / Link</strong>
-                  {selectedProject.googleDriveUrl && /^https?:\/\//i.test(selectedProject.googleDriveUrl) ? (
-                    <div style={{ marginTop: "6px" }}>
+                  <strong>Google Drive Folder / Auto-Sync</strong>
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap", marginTop: "8px" }}>
+                    {selectedProject.googleDriveUrl && /^https?:\/\//i.test(selectedProject.googleDriveUrl) ? (
                       <a
                         href={selectedProject.googleDriveUrl}
                         target="_blank"
@@ -3103,10 +3128,29 @@ export default function App() {
                       >
                         📁 Open Google Drive Folder ↗
                       </a>
-                    </div>
-                  ) : (
-                    <p>No Google Drive link attached.</p>
-                  )}
+                    ) : (
+                      <span style={{ color: "var(--muted)", fontSize: "13px" }}>No Google Drive folder linked yet.</span>
+                    )}
+                    {driveStatus.configured ? (
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={() => handleAction("POST", `/projects/${selectedProject.id}/sync-drive`)}
+                      >
+                        ☁️ {selectedProject.driveSyncedAt ? "Re-sync to Google Drive" : "Sync to Google Drive"}
+                      </button>
+                    ) : null}
+                  </div>
+                  {selectedProject.driveSyncedAt ? (
+                    <small style={{ display: "block", marginTop: "6px", color: "#15803d" }}>
+                      ✓ Synced to Google Drive on {new Date(selectedProject.driveSyncedAt).toLocaleString("en-IN")}
+                    </small>
+                  ) : null}
+                  {selectedProject.driveSyncError ? (
+                    <small style={{ display: "block", marginTop: "6px", color: "#b91c1c" }}>
+                      ⚠️ Last Drive sync error: {selectedProject.driveSyncError}
+                    </small>
+                  ) : null}
                 </div>
               </article>
             ) : null}
