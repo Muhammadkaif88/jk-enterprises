@@ -808,12 +808,7 @@ function PrintOrdersSection({ orders, alerts, companies, canEdit, selectedCompan
 function BrandLogo() {
   return (
     <div className="brand-logo" aria-hidden="true">
-      <svg viewBox="0 0 100 100" role="img">
-        <path d="M38 20v64c0 10-6 16-16 16" />
-        <path d="M60 20v80" />
-        <path d="M60 60l28-40" />
-        <path d="M60 60l28 40" />
-      </svg>
+      <img src="/jk-icon.png" alt="JK Enterprises" className="brand-logo-img" />
     </div>
   );
 }
@@ -1261,6 +1256,11 @@ function AuthScreen({ onLogin }) {
   return (
     <div className="auth-bg">
       <div className="auth-card">
+        <img
+          src="/jk-logo.png"
+          alt="JK Enterprises — Software and Hardware Solutions"
+          className="auth-brand-logo"
+        />
         <h1>{isLogin ? "Welcome Back" : "Create Account"}</h1>
         <p>{isLogin ? "Log in to control operations." : "Add a new staff login for ERMS."}</p>
         {error ? <div className="alert">{error}</div> : null}
