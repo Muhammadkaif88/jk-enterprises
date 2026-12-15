@@ -218,9 +218,9 @@ export default function CapitalLoansWorkspace({
       };
 
       if (editingLoan) {
-        await api(`/loans/${editingLoan.id}`, { method: "PUT", body: payload });
+        await api(`/loans/${editingLoan.id}`, { method: "PUT", body: JSON.stringify(payload) });
       } else {
-        await api("/loans", { method: "POST", body: payload });
+        await api("/loans", { method: "POST", body: JSON.stringify(payload) });
       }
       setLoanModalOpen(false);
       await refreshAll(true);
@@ -256,11 +256,11 @@ export default function CapitalLoansWorkspace({
     try {
       await api(`/loans/${repayLoan.id}/repay`, {
         method: "POST",
-        body: {
+        body: JSON.stringify({
           ...repayForm,
           principalPaid: Number(repayForm.principalPaid || 0),
           interestPaid: Number(repayForm.interestPaid || 0)
-        }
+        })
       });
       setRepayLoan(null);
       await refreshAll(true);
@@ -303,8 +303,8 @@ export default function CapitalLoansWorkspace({
       {rows.length === 0 ? (
         <div className="task-empty">{emptyLabel}</div>
       ) : (
-        <div className="table-scroll">
-          <table className="data-table">
+        <div className="table-wrap">
+          <table>
             <thead>
               <tr>
                 {selectedCompany === "all" ? <th>Company</th> : null}
@@ -498,7 +498,7 @@ export default function CapitalLoansWorkspace({
                   { key: "cumulativeROI", label: "ROI", editable: false, render: (row) => `${row.cumulativeROI}%` },
                   {
                     key: "actions",
-                    label: "Actions",
+                    label: "Fund Actions",
                     editable: false,
                     render: (row) => (
                       <div style={{ display: "flex", gap: "8px" }}>
@@ -593,7 +593,7 @@ export default function CapitalLoansWorkspace({
                 <p className="muted-copy">
                   {operatingProfit !== undefined
                     ? `Operating Profit: ${currency(operatingProfit)} − Active Monthly EMI Reserve: ${currency(emiReserve)} = Distributable: ${currency(distributableProfit)}`
-                    : "Active loan/EMI obligations are reserved before splitting profit share among partners."}
+                    : `Active Monthly EMI Reserve: ${currency(emiReserve)} is reserved before splitting profit share among partners.`}
                 </p>
               </div>
 
