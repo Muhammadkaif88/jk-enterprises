@@ -8,6 +8,7 @@ import ExecutiveDashboardWorkspace from "./ExecutiveDashboardWorkspace";
 import GlobalSearchModal from "./GlobalSearchModal";
 import NotificationCenterDrawer, { computeTaskAlerts } from "./NotificationCenterDrawer";
 import MonthlyAttendanceSummary from "./MonthlyAttendanceSummary";
+import RfidAttendanceWorkspace from "./RfidAttendanceWorkspace";
 import CapitalLoansWorkspace from "./CapitalLoansWorkspace";
 import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
@@ -3797,6 +3798,12 @@ export default function App() {
                     ]
                     : []),
                   { key: "dailyWage", label: "Daily Wage", type: "number", render: (row) => currency(row.dailyWage), editable: isAdmin },
+                  {
+                    key: "rfidUid",
+                    label: "RFID Card",
+                    editable: isAdmin,
+                    render: (row) => row.rfidUid ? <span className="inv-badge badge-ok">{row.rfidUid}</span> : <span style={{ color: "var(--muted)" }}>—</span>
+                  },
                   { key: "attendanceStatus", label: "Current Status", editable: false }
                 ]}
                 rows={team}
@@ -3936,6 +3943,17 @@ export default function App() {
                   </div>
                 </div>
 
+                {canManagePeople ? (
+                  <RfidAttendanceWorkspace
+                    api={api}
+                    companies={companies}
+                    selectedCompany={selectedCompany}
+                    isAdmin={isAdmin}
+                    refreshAll={refreshAll}
+                    SectionCard={SectionCard}
+                  />
+                ) : null}
+
                 <MonthlyAttendanceSummary
                   selectedCompany={selectedCompany}
                   canManagePeople={canManagePeople}
@@ -3947,14 +3965,34 @@ export default function App() {
                     ...(showCompanyColumn ? [{ key: "companyName", label: "Company", editable: false }] : []),
                     { key: "staffName", label: "Name", editable: false },
                     { key: "date", label: "Date", editable: false },
-                    { key: "status", label: "Status", editable: false },
-                    { key: "checkIn", label: "Check In", editable: false },
-                    { key: "checkOut", label: "Check Out", editable: false },
+                    { key: "status", label: "Status", options: attendanceStatusOptions, editable: canManagePeople },
+                    { key: "checkIn", label: "Check In", editable: canManagePeople },
+                    { key: "checkOut", label: "Check Out", editable: canManagePeople },
                     { key: "workedDuration", label: "Worked Hours", editable: false },
-                    { key: "dayApprovalStatus", label: "Day Approval", editable: false }
+                    {
+                      key: "source",
+                      label: "Mode",
+                      editable: false,
+                      render: (row) => (
+                        <span className={row.source === "rfid" ? "inv-badge badge-ok" : "loan-alert-pill muted"}>
+                          {row.source === "rfid" ? "📡 RFID" : "🖱️ Manual"}
+                        </span>
+                      )
+                    },
+                    {
+                      key: "dayApprovalStatus",
+                      label: "Day Approval",
+                      editable: false,
+                      render: (row) =>
+                        row.missingCheckout ? (
+                          <span className="loan-status-badge overdue">⚠️ Missing Checkout</span>
+                        ) : (
+                          row.dayApprovalStatus || "Pending"
+                        )
+                    }
                   ]}
                   rows={visibleAttendanceRows}
-                  canEdit={false} canDelete={isAdmin}
+                  canEdit={canManagePeople} canDelete={isAdmin}
                   onEdit={(data) => handleAction("PUT", `/staff-tracking/attendance/${data.id}`, data)}
                   onDelete={(id) => handleAction("DELETE", `/staff-tracking/attendance/${id}`)}
                 />

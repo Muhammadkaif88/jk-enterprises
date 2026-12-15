@@ -4,6 +4,7 @@ import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 import { syncAttendanceStatuses } from "../services/attendanceStatus.js";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "../security/passwords.js";
+import { normalizeRfidUid } from "../services/rfidAttendance.js";
 
 export const teamRouter = Router();
 
@@ -56,6 +57,15 @@ teamRouter.post("/", authorize("admin"), (req, res) => {
   if (String(req.body.password).length < MIN_PASSWORD_LENGTH) {
     return res.status(400).json({ message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` });
   }
+  const normalizedRfidUid = normalizeRfidUid(req.body.rfidUid || "");
+  if (
+    normalizedRfidUid &&
+    db.staff.some(
+      (entry) => entry.isDeleted !== true && normalizeRfidUid(entry.rfidUid) === normalizedRfidUid
+    )
+  ) {
+    return res.status(400).json({ message: `RFID card (${normalizedRfidUid}) is already assigned to another staff member.` });
+  }
   const member = {
     id: nextId(db.staff),
     companyId: company.id,
@@ -69,6 +79,7 @@ teamRouter.post("/", authorize("admin"), (req, res) => {
     secondaryCompanyId: secondaryCompany && secondaryCompany.id !== company.id ? secondaryCompany.id : null,
     secondaryCompanyName: secondaryCompany && secondaryCompany.id !== company.id ? secondaryCompany.name : "",
     expertise: req.body.expertise || "",
+    rfidUid: normalizedRfidUid,
     attendanceStatus: "Pending Assignment",
     assignedTask: req.body.assignedTask || "",
     dailyWage: Number(req.body.dailyWage || req.body.salary || 0)
@@ -104,6 +115,7 @@ teamRouter.put("/:id", authorize("manager"), (req, res) => {
       differs(req.body.staffCategory, member.staffCategory) ||
       differs(req.body.email, member.email) ||
       differs(req.body.secondaryCompanyId, member.secondaryCompanyId) ||
+      (req.body.rfidUid !== undefined && normalizeRfidUid(req.body.rfidUid) !== normalizeRfidUid(member.rfidUid)) ||
       (req.body.canAssignTasks !== undefined && parseBool(req.body.canAssignTasks) !== Boolean(member.canAssignTasks)) ||
       (req.body.dailyWage !== undefined && Number(req.body.dailyWage) !== Number(member.dailyWage || 0)) ||
       (req.body.salary !== undefined && Number(req.body.salary) !== Number(member.dailyWage || 0)) ||
@@ -121,12 +133,29 @@ teamRouter.put("/:id", authorize("manager"), (req, res) => {
     return res.status(403).json({ message: "Only an admin can grant the admin role." });
   }
 
+  let nextRfidUid = member.rfidUid || "";
+  if (req.body.rfidUid !== undefined) {
+    nextRfidUid = normalizeRfidUid(req.body.rfidUid);
+    if (
+      nextRfidUid &&
+      db.staff.some(
+        (entry) =>
+          entry.isDeleted !== true &&
+          Number(entry.id) !== Number(member.id) &&
+          normalizeRfidUid(entry.rfidUid) === nextRfidUid
+      )
+    ) {
+      return res.status(400).json({ message: `RFID card (${nextRfidUid}) is already assigned to another staff member.` });
+    }
+  }
+
   Object.assign(member, {
     fullName: req.body.fullName ?? member.fullName,
     email: req.body.email ?? member.email,
     phone: req.body.phone ?? member.phone,
     role: req.body.role ?? member.role,
     staffCategory: req.body.staffCategory ?? member.staffCategory,
+    rfidUid: nextRfidUid,
     canAssignTasks:
       req.body.canAssignTasks !== undefined ? parseBool(req.body.canAssignTasks) : Boolean(member.canAssignTasks),
     secondaryCompanyId:

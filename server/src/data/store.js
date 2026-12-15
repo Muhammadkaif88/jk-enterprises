@@ -351,8 +351,10 @@ function normalizeStaff(entry) {
     phone: "",
     secondaryCompanyId: null,
     secondaryCompanyName: "",
+    rfidUid: "",
     dailyWage: entry.dailyWage || Math.round((entry.salary || 0) / 22),
-    ...entry
+    ...entry,
+    rfidUid: normalizeRfidUid(entry.rfidUid || "")
   });
 }
 
@@ -508,9 +510,15 @@ function normalizeAttendanceLog(entry) {
   return withCompany({
     checkIn: "",
     checkOut: "",
+    checkInTimeIso: "",
+    checkOutTimeIso: "",
     workedMinutes: 0,
     workedDuration: "",
     dayApprovalStatus: "",
+    source: "manual",
+    rfidUid: "",
+    deviceId: null,
+    deviceName: "",
     notes: "",
     ...entry
   });
@@ -612,7 +620,8 @@ function normalizeDb(data) {
       productPrefix: "PRD-",
       timezone: "Asia/Kolkata",
       ...(data.systemSettings || {}),
-      loanAlerts: normalizeLoanAlertSettings(data.systemSettings?.loanAlerts || {})
+      loanAlerts: normalizeLoanAlertSettings(data.systemSettings?.loanAlerts || {}),
+      rfidAttendance: normalizeRfidSettings(data.systemSettings?.rfidAttendance || {})
     },
     backupHistory: Array.isArray(data.backupHistory) ? data.backupHistory : [],
     integrations: {
@@ -628,6 +637,7 @@ function normalizeDb(data) {
 import { sanitizeDbForExport } from "../security/sanitizeExport.js";
 import { seedDefaultRbac } from "../security/permissions.js";
 import { computeLoanState, normalizeLoanAlertSettings } from "../services/loanCalculations.js";
+import { normalizeRfidSettings, normalizeRfidUid } from "../services/rfidAttendance.js";
 export { sanitizeDbForExport };
 
 function pickLatestExistingPath(paths) {

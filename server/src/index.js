@@ -135,7 +135,8 @@ const PUBLIC_API_PATHS = new Set([
   "/api/auth/login",
   "/api/auth/register",
   "/api/integrations/google-drive/callback",
-  "/api/cron/purge-recycle-bin"
+  "/api/cron/purge-recycle-bin",
+  "/api/staff-tracking/rfid/scan"
 ]);
 app.use("/api", (req, res, next) => {
   if (PUBLIC_API_PATHS.has(req.originalUrl.split("?")[0])) {
