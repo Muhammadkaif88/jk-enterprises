@@ -23,6 +23,8 @@ create table if not exists public.company_loans (
   ),
   emi_amount numeric(14,2) not null default 0 check (emi_amount >= 0),
   emi_day integer check (emi_day is null or (emi_day >= 1 and emi_day <= 31)),
+  alert_enabled boolean not null default true,
+  alert_days_before integer check (alert_days_before is null or (alert_days_before >= 0 and alert_days_before <= 90)),
   payment_account text not null default 'Bank',
   principal_repaid numeric(14,2) not null default 0 check (principal_repaid >= 0),
   interest_paid numeric(14,2) not null default 0 check (interest_paid >= 0),

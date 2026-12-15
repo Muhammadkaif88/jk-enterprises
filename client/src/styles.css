@@ -6175,3 +6175,80 @@ select.line-select {
     grid-template-columns: 1fr;
   }
 }
+
+/* Loan & EMI Notification Alerts */
+.loan-alerts-panel {
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  background: rgba(254, 243, 199, 0.45);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.loan-alerts-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.loan-alerts-list {
+  display: grid;
+  gap: 8px;
+}
+
+.loan-alert-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #ffffff;
+  border-left: 4px solid #d97706;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.loan-alert-card.danger {
+  border-left-color: #dc2626;
+  background: #fef2f2;
+}
+
+.loan-alert-card p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.loan-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+
+.loan-alert-company {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.loan-alert-pill {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.loan-alert-pill.muted {
+  background: rgba(100, 116, 139, 0.12);
+  color: #64748b;
+}

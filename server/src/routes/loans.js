@@ -7,7 +7,9 @@ import {
   VALID_FUNDING_TYPES,
   VALID_REPAYMENT_MODES,
   buildCapitalLoansSummary,
-  computeLoanState
+  computeLoanAlerts,
+  computeLoanState,
+  normalizeLoanAlertSettings
 } from "../services/loanCalculations.js";
 
 export const loansRouter = Router();
@@ -62,12 +64,60 @@ loansRouter.get("/", requireCapitalRead, (req, res) => {
   const scopedInvestments = scopeRecords(activeInvestments, companyId);
 
   const summary = buildCapitalLoansSummary(scopedInvestments, scopedLoans);
+  const alertSettings = normalizeLoanAlertSettings(db.systemSettings?.loanAlerts || {});
+  const alerts = computeLoanAlerts(scopedLoans, scopedRepayments, alertSettings);
 
   res.json({
     loans: filteredLoans,
     repayments: scopedRepayments,
-    summary
+    summary,
+    alerts,
+    alertSettings
   });
+});
+
+// GET /api/loans/alerts -> urgent EMI & payment-ending alerts
+loansRouter.get("/alerts", requireCapitalRead, (req, res) => {
+  const db = readDb();
+  const companyId = getRequestedCompanyId(req);
+  const scopedLoans = scopeRecords((db.loans || []).filter((entry) => !entry.isDeleted), companyId).map(hydrateLoan);
+  const activeLoanIds = new Set(scopedLoans.map((l) => l.id));
+  const scopedRepayments = (db.loanRepayments || []).filter((r) => activeLoanIds.has(Number(r.loanId)));
+  const alertSettings = normalizeLoanAlertSettings(db.systemSettings?.loanAlerts || {});
+  const alerts = computeLoanAlerts(scopedLoans, scopedRepayments, alertSettings);
+
+  res.json({ alerts, alertSettings });
+});
+
+// PUT /api/loans/alert-settings -> configure default EMI & payment-ending notification setup
+loansRouter.put("/alert-settings", authorize("manager"), (req, res) => {
+  const db = readDb();
+  if (!db.systemSettings) db.systemSettings = {};
+  const prevSettings = normalizeLoanAlertSettings(db.systemSettings.loanAlerts || {});
+  const updatedSettings = normalizeLoanAlertSettings(req.body || {});
+  db.systemSettings.loanAlerts = updatedSettings;
+
+  const companyId = getRequestedCompanyId(req);
+  const scopedLoans = scopeRecords((db.loans || []).filter((entry) => !entry.isDeleted), companyId).map(hydrateLoan);
+  const activeLoanIds = new Set(scopedLoans.map((l) => l.id));
+  const scopedRepayments = (db.loanRepayments || []).filter((r) => activeLoanIds.has(Number(r.loanId)));
+  const alerts = computeLoanAlerts(scopedLoans, scopedRepayments, updatedSettings);
+
+  recordAudit(db, {
+    req,
+    actor: req.user,
+    companyId: companyId === "all" ? null : Number(companyId),
+    moduleKey: "investment",
+    action: "manage_settings",
+    recordType: "loan_alert_settings",
+    recordId: "global",
+    prevValue: prevSettings,
+    newValue: updatedSettings,
+    summary: `Updated loan & EMI alert settings (${updatedSettings.defaultAlertDaysBefore} days notice)`
+  });
+
+  writeDb(db);
+  res.json({ alertSettings: updatedSettings, alerts });
 });
 
 // GET /api/loans/:id/repayments -> repayment history for a single loan
@@ -136,6 +186,11 @@ loansRouter.post("/", authorize("manager"), (req, res) => {
   const emiAmount = repaymentMode === "Monthly EMI" ? Math.max(0, Number(req.body.emiAmount || 0)) : 0;
   const emiDayRaw = req.body.emiDay ? Number(req.body.emiDay) : null;
   const emiDay = repaymentMode === "Monthly EMI" && emiDayRaw >= 1 && emiDayRaw <= 31 ? emiDayRaw : null;
+  const alertEnabled = req.body.alertEnabled !== false;
+  const alertDaysBefore =
+    req.body.alertDaysBefore !== null && req.body.alertDaysBefore !== undefined && req.body.alertDaysBefore !== ""
+      ? Math.max(0, Math.min(90, Number(req.body.alertDaysBefore)))
+      : null;
   const paymentAccount = String(req.body.paymentAccount || "Bank").trim() || "Bank";
   const notes = String(req.body.notes || "").trim();
 
@@ -172,6 +227,8 @@ loansRouter.post("/", authorize("manager"), (req, res) => {
     repaymentMode,
     emiAmount,
     emiDay,
+    alertEnabled,
+    alertDaysBefore,
     paymentAccount,
     principalRepaid: 0,
     interestPaid: 0,
@@ -288,6 +345,13 @@ loansRouter.put("/:id", authorize("manager"), (req, res) => {
       nextRepaymentMode === "Monthly EMI"
         ? Number(req.body.emiDay ?? loan.emiDay) || null
         : null,
+    alertEnabled: req.body.alertEnabled !== undefined ? req.body.alertEnabled !== false : loan.alertEnabled !== false,
+    alertDaysBefore:
+      req.body.alertDaysBefore !== undefined
+        ? req.body.alertDaysBefore === null || req.body.alertDaysBefore === ""
+          ? null
+          : Math.max(0, Math.min(90, Number(req.body.alertDaysBefore)))
+        : loan.alertDaysBefore ?? null,
     paymentAccount: req.body.paymentAccount !== undefined ? String(req.body.paymentAccount).trim() || loan.paymentAccount : loan.paymentAccount,
     notes: req.body.notes !== undefined ? String(req.body.notes) : loan.notes,
     updatedAt: new Date().toISOString()

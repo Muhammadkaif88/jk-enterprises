@@ -62,6 +62,8 @@ async function run() {
     repayment_mode: String(loan.repaymentMode || "Flexible"),
     emi_amount: Number(loan.emiAmount || 0),
     emi_day: loan.emiDay ? Number(loan.emiDay) : null,
+    alert_enabled: loan.alertEnabled !== false,
+    alert_days_before: loan.alertDaysBefore !== null && loan.alertDaysBefore !== undefined ? Number(loan.alertDaysBefore) : null,
     payment_account: String(loan.paymentAccount || "Bank"),
     principal_repaid: Number(loan.principalRepaid || 0),
     interest_paid: Number(loan.interestPaid || 0),

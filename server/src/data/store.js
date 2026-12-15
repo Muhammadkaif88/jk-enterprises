@@ -448,6 +448,8 @@ function normalizeLoan(entry) {
     repaymentMode: "Flexible",
     emiAmount: 0,
     emiDay: null,
+    alertEnabled: true,
+    alertDaysBefore: null,
     paymentAccount: "Bank",
     principalRepaid: 0,
     interestPaid: 0,
@@ -463,7 +465,12 @@ function normalizeLoan(entry) {
     ...base,
     ...derived,
     emiAmount: Math.max(0, Number(base.emiAmount || 0)),
-    emiDay: base.emiDay ? Number(base.emiDay) : null
+    emiDay: base.emiDay ? Number(base.emiDay) : null,
+    alertEnabled: base.alertEnabled !== false,
+    alertDaysBefore:
+      base.alertDaysBefore !== null && base.alertDaysBefore !== undefined && base.alertDaysBefore !== ""
+        ? Math.max(0, Math.min(90, Number(base.alertDaysBefore)))
+        : null
   };
 }
 
@@ -604,7 +611,8 @@ function normalizeDb(data) {
       customerPrefix: "CUST-",
       productPrefix: "PRD-",
       timezone: "Asia/Kolkata",
-      ...(data.systemSettings || {})
+      ...(data.systemSettings || {}),
+      loanAlerts: normalizeLoanAlertSettings(data.systemSettings?.loanAlerts || {})
     },
     backupHistory: Array.isArray(data.backupHistory) ? data.backupHistory : [],
     integrations: {
@@ -619,7 +627,7 @@ function normalizeDb(data) {
 
 import { sanitizeDbForExport } from "../security/sanitizeExport.js";
 import { seedDefaultRbac } from "../security/permissions.js";
-import { computeLoanState } from "../services/loanCalculations.js";
+import { computeLoanState, normalizeLoanAlertSettings } from "../services/loanCalculations.js";
 export { sanitizeDbForExport };
 
 function pickLatestExistingPath(paths) {

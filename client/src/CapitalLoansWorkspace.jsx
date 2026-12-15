@@ -67,8 +67,20 @@ export default function CapitalLoansWorkspace({
     repaymentMode: "Monthly EMI",
     emiAmount: "",
     emiDay: "5",
+    alertEnabled: true,
+    alertDaysBefore: "",
     paymentAccount: "Bank",
     notes: ""
+  });
+
+  // Alert Setup Modal state
+  const [alertSetupOpen, setAlertSetupOpen] = useState(false);
+  const [alertSettingsForm, setAlertSettingsForm] = useState({
+    enabled: true,
+    defaultAlertDaysBefore: 5,
+    enableEmiReminders: true,
+    enableDueDateReminders: true,
+    enableOverdueAlerts: true
   });
 
   // Repay modal state
@@ -89,6 +101,18 @@ export default function CapitalLoansWorkspace({
 
   const loans = useMemo(() => loansData?.loans || [], [loansData]);
   const repayments = useMemo(() => loansData?.repayments || [], [loansData]);
+  const loanAlerts = useMemo(() => loansData?.alerts || [], [loansData]);
+  const alertSettings = useMemo(
+    () =>
+      loansData?.alertSettings || {
+        enabled: true,
+        defaultAlertDaysBefore: 5,
+        enableEmiReminders: true,
+        enableDueDateReminders: true,
+        enableOverdueAlerts: true
+      },
+    [loansData]
+  );
 
   const summary = useMemo(() => {
     const s = loansData?.summary;
@@ -169,6 +193,8 @@ export default function CapitalLoansWorkspace({
       repaymentMode: isKadam ? "Flexible" : "Monthly EMI",
       emiAmount: "",
       emiDay: "5",
+      alertEnabled: true,
+      alertDaysBefore: "",
       paymentAccount: isKadam ? "Cash" : "Bank",
       notes: ""
     });
@@ -190,10 +216,48 @@ export default function CapitalLoansWorkspace({
       repaymentMode: loan.repaymentMode || "Flexible",
       emiAmount: String(loan.emiAmount ?? ""),
       emiDay: loan.emiDay ? String(loan.emiDay) : "",
+      alertEnabled: loan.alertEnabled !== false,
+      alertDaysBefore:
+        loan.alertDaysBefore !== null && loan.alertDaysBefore !== undefined
+          ? String(loan.alertDaysBefore)
+          : "",
       paymentAccount: loan.paymentAccount || "Bank",
       notes: loan.notes || ""
     });
     setLoanModalOpen(true);
+  };
+
+  const openAlertSetupModal = () => {
+    setLoanError("");
+    setAlertSettingsForm({
+      enabled: alertSettings.enabled !== false,
+      defaultAlertDaysBefore: Number(alertSettings.defaultAlertDaysBefore ?? 5),
+      enableEmiReminders: alertSettings.enableEmiReminders !== false,
+      enableDueDateReminders: alertSettings.enableDueDateReminders !== false,
+      enableOverdueAlerts: alertSettings.enableOverdueAlerts !== false
+    });
+    setAlertSetupOpen(true);
+  };
+
+  const submitAlertSettings = async (event) => {
+    event.preventDefault();
+    setLoanError("");
+    setLoanSubmitting(true);
+    try {
+      await api("/loans/alert-settings", {
+        method: "PUT",
+        body: JSON.stringify({
+          ...alertSettingsForm,
+          defaultAlertDaysBefore: Number(alertSettingsForm.defaultAlertDaysBefore || 0)
+        })
+      });
+      setAlertSetupOpen(false);
+      await refreshAll(true);
+    } catch (err) {
+      setLoanError(err.message || "Could not update alert settings.");
+    } finally {
+      setLoanSubmitting(false);
+    }
   };
 
   const submitLoanForm = async (event) => {
@@ -214,7 +278,9 @@ export default function CapitalLoansWorkspace({
         principalAmount: Number(loanForm.principalAmount || 0),
         interestRate: loanForm.isInterestFree ? 0 : Number(loanForm.interestRate || 0),
         emiAmount: loanForm.repaymentMode === "Monthly EMI" ? Number(loanForm.emiAmount || 0) : 0,
-        emiDay: loanForm.repaymentMode === "Monthly EMI" && loanForm.emiDay ? Number(loanForm.emiDay) : null
+        emiDay: loanForm.repaymentMode === "Monthly EMI" && loanForm.emiDay ? Number(loanForm.emiDay) : null,
+        alertEnabled: Boolean(loanForm.alertEnabled),
+        alertDaysBefore: loanForm.alertDaysBefore !== "" ? Number(loanForm.alertDaysBefore) : null
       };
 
       if (editingLoan) {
@@ -340,6 +406,15 @@ export default function CapitalLoansWorkspace({
                   <td>
                     <div style={{ fontSize: "12px" }}>Start: {loan.startDate || "—"}</div>
                     <div className="muted-copy" style={{ fontSize: "12px" }}>Due: {loan.dueDate || "Flexible"}</div>
+                    <div style={{ marginTop: "4px" }}>
+                      {loan.alertEnabled === false ? (
+                        <span className="loan-alert-pill muted">🔕 Alerts muted</span>
+                      ) : (
+                        <span className="loan-alert-pill">
+                          🔔 {loan.alertDaysBefore ?? alertSettings.defaultAlertDaysBefore}d reminder
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td>
                     <div>{currency(loan.totalRepaid)}</div>
@@ -433,6 +508,16 @@ export default function CapitalLoansWorkspace({
           >
             Hand Loans / Kadam ({kadamLoans.length})
           </button>
+          {canManageInvestments && !isReadOnly ? (
+            <button
+              type="button"
+              className="tab-btn"
+              onClick={openAlertSetupModal}
+              title="Configure EMI & Loan Due Date Alerts"
+            >
+              🔔 Alert Setup ({alertSettings.enabled ? `${alertSettings.defaultAlertDaysBefore}d` : "Off"})
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -459,6 +544,51 @@ export default function CapitalLoansWorkspace({
           <small>Monthly EMI Reserve: {currency(summary.monthlyEmiCommitment)}</small>
         </article>
       </section>
+
+      {/* Loan Payment Ending & Monthly EMI Alerts Strip */}
+      {loanAlerts.length > 0 && (
+        <section className="loan-alerts-panel" aria-label="Loan payment and EMI alerts">
+          <div className="loan-alerts-head">
+            <div>
+              <strong>🔔 Upcoming &amp; Overdue Loan / EMI Alerts ({loanAlerts.length})</strong>
+              <span className="muted-copy" style={{ marginLeft: "10px", fontSize: "12px" }}>
+                Reminding {alertSettings.defaultAlertDaysBefore} days ahead by default
+              </span>
+            </div>
+            {canManageInvestments && !isReadOnly ? (
+              <button type="button" className="btn-icon" onClick={openAlertSetupModal}>
+                Configure Alerts
+              </button>
+            ) : null}
+          </div>
+          <div className="loan-alerts-list">
+            {loanAlerts.map((alert) => {
+              const targetLoan = loans.find((l) => Number(l.id) === Number(alert.loanId));
+              return (
+                <div key={alert.id} className={`loan-alert-card ${alert.severity}`}>
+                  <div>
+                    <div className="loan-alert-title">
+                      <span>{alert.severity === "danger" ? "🚨" : "⏰"}</span>
+                      <strong>{alert.title}</strong>
+                      {alert.companyName ? <span className="loan-alert-company">{alert.companyName}</span> : null}
+                    </div>
+                    <p>{alert.message}</p>
+                  </div>
+                  {canManageInvestments && !isReadOnly && targetLoan && targetLoan.principalRemaining > 0 ? (
+                    <button
+                      type="button"
+                      className="save-row-btn"
+                      onClick={() => openRepayModal(targetLoan)}
+                    >
+                      Pay / Repay
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {mainTab === "owner" && (
         <>
@@ -872,6 +1002,32 @@ export default function CapitalLoansWorkspace({
                 </>
               )}
 
+              <div className="form-group">
+                <label>Notification &amp; Alert Setup</label>
+                <label className="loan-checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={loanForm.alertEnabled}
+                    onChange={(e) => setLoanForm((prev) => ({ ...prev, alertEnabled: e.target.checked }))}
+                  />
+                  <span>Enable EMI / Payment Ending Alerts</span>
+                </label>
+              </div>
+
+              {loanForm.alertEnabled ? (
+                <div className="form-group">
+                  <label>Alert Lead Days (Optional)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="90"
+                    value={loanForm.alertDaysBefore}
+                    onChange={(e) => setLoanForm((prev) => ({ ...prev, alertDaysBefore: e.target.value }))}
+                    placeholder={`Default (${alertSettings.defaultAlertDaysBefore} days before)`}
+                  />
+                </div>
+              ) : null}
+
               <div className="form-group wide">
                 <label>Notes / Purpose</label>
                 <input
@@ -980,6 +1136,80 @@ export default function CapitalLoansWorkspace({
                 <button type="button" className="cancel-row-btn" onClick={() => setRepayLoan(null)}>Cancel</button>
                 <button type="submit" className="save-row-btn" disabled={loanSubmitting}>
                   {loanSubmitting ? "Recording..." : "Save Repayment"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Global Loan & EMI Alert Setup Modal */}
+      {canManageInvestments && alertSetupOpen && !isReadOnly && (
+        <div className="modal-overlay">
+          <div className="panel payment-method-box capital-loan-modal">
+            <div className="modal-head">
+              <h3>🔔 Loan Payment &amp; EMI Alert Setup</h3>
+              <button type="button" className="btn-icon" onClick={() => setAlertSetupOpen(false)}>✕</button>
+            </div>
+            {loanError ? <div className="error-banner" style={{ marginBottom: "12px" }}>{loanError}</div> : null}
+            <form onSubmit={submitAlertSettings} className="form-grid">
+              <div className="form-group wide">
+                <label className="loan-checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={alertSettingsForm.enabled}
+                    onChange={(e) => setAlertSettingsForm((prev) => ({ ...prev, enabled: e.target.checked }))}
+                  />
+                  <span><strong>Enable Loan Payment &amp; EMI Notifications</strong></span>
+                </label>
+              </div>
+
+              <div className="form-group wide">
+                <label>Default Reminder Window (Days Before EMI or Ending Date)</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="90"
+                  value={alertSettingsForm.defaultAlertDaysBefore}
+                  onChange={(e) => setAlertSettingsForm((prev) => ({ ...prev, defaultAlertDaysBefore: e.target.value }))}
+                  required
+                />
+              </div>
+
+              <div className="form-group wide">
+                <label>Active Alert Types</label>
+                <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "6px" }}>
+                  <label className="loan-checkbox-inline">
+                    <input
+                      type="checkbox"
+                      checked={alertSettingsForm.enableEmiReminders}
+                      onChange={(e) => setAlertSettingsForm((prev) => ({ ...prev, enableEmiReminders: e.target.checked }))}
+                    />
+                    <span>Monthly EMI Date Reminders (skipped automatically once that month&apos;s repayment is paid)</span>
+                  </label>
+                  <label className="loan-checkbox-inline">
+                    <input
+                      type="checkbox"
+                      checked={alertSettingsForm.enableDueDateReminders}
+                      onChange={(e) => setAlertSettingsForm((prev) => ({ ...prev, enableDueDateReminders: e.target.checked }))}
+                    />
+                    <span>Loan Payment Ending / Final Due Date Reminders</span>
+                  </label>
+                  <label className="loan-checkbox-inline">
+                    <input
+                      type="checkbox"
+                      checked={alertSettingsForm.enableOverdueAlerts}
+                      onChange={(e) => setAlertSettingsForm((prev) => ({ ...prev, enableOverdueAlerts: e.target.checked }))}
+                    />
+                    <span>Urgent Overdue Payment &amp; Overdue EMI Alerts</span>
+                  </label>
+                </div>
+              </div>
+
+              <div className="modal-footer wide">
+                <button type="button" className="cancel-row-btn" onClick={() => setAlertSetupOpen(false)}>Cancel</button>
+                <button type="submit" className="save-row-btn" disabled={loanSubmitting}>
+                  {loanSubmitting ? "Saving..." : "Save Alert Setup"}
                 </button>
               </div>
             </form>

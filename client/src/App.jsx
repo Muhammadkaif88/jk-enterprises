@@ -2103,10 +2103,16 @@ export default function App() {
     role === "manager" ||
     Boolean(user?.canAssignTasks) ||
     Boolean(currentStaffMember?.canAssignTasks);
+  const [loanReminderDismissed, setLoanReminderDismissed] = useState(false);
   const taskAlerts = useMemo(
     () => computeTaskAlerts(tasks, currentStaffMember, canManageTasks),
     [tasks, currentStaffMember, canManageTasks]
   );
+  const loanAlerts = useMemo(
+    () => (canViewFinance ? loansData?.alerts || [] : []),
+    [canViewFinance, loansData]
+  );
+  const totalBellAlerts = taskAlerts.length + loanAlerts.length;
   const myTaskReminders = useMemo(
     () => taskAlerts.filter((a) => a.id.startsWith("TASK-OVERDUE-") || a.id.startsWith("TASK-DUE-") || a.id.startsWith("TASK-NEW-")),
     [taskAlerts]
@@ -2671,8 +2677,8 @@ export default function App() {
               title="Notifications & Task Reminders"
             >
               🔔
-              {taskAlerts.length > 0 ? (
-                <span className="bell-count-badge">{taskAlerts.length}</span>
+              {totalBellAlerts > 0 ? (
+                <span className="bell-count-badge">{totalBellAlerts}</span>
               ) : (
                 <span className="notification-badge-dot" />
               )}
@@ -2718,6 +2724,7 @@ export default function App() {
           billing={billing}
           accounting={finance}
           tasks={tasks}
+          loanAlerts={loanAlerts}
           currentStaffMember={currentStaffMember}
           canManageTasks={canManageTasks}
           onNavigateSection={(sectionId) => {
@@ -2755,6 +2762,37 @@ export default function App() {
                 className="btn-icon"
                 onClick={() => setReminderDismissed(true)}
                 title="Dismiss reminder"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {!loanReminderDismissed && loanAlerts.length > 0 && activeSection !== "investments" ? (
+          <div className={`task-reminder-banner ${loanAlerts.some((a) => a.severity === "danger") ? "urgent" : ""}`}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <strong>
+                {loanAlerts.some((a) => a.severity === "danger") ? "🚨 Loan / EMI Alert:" : "⏰ Upcoming Loan / EMI:"}
+              </strong>
+              <span>
+                <strong>{loanAlerts.length}</strong> loan payment / EMI reminder{loanAlerts.length === 1 ? "" : "s"} ({loanAlerts[0].title}).
+              </span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ minHeight: "32px", padding: "6px 12px", fontSize: "12.5px" }}
+                onClick={() => setActiveSection("investments")}
+              >
+                Open Capital &amp; Loans →
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setLoanReminderDismissed(true)}
+                title="Dismiss loan alert"
               >
                 ✕
               </button>

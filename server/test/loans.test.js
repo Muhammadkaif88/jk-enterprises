@@ -347,4 +347,104 @@ describe("Capital & Loans / Investments & Liabilities", () => {
     const afterRestore = await api.get("/loans?companyId=1", { token: adminToken });
     assert.ok(afterRestore.body.loans.some((l) => l.id === kadamLoanId));
   });
+
+  it("generates EMI & payment-ending alerts, respects alert-settings, and clears EMI alert once paid", async () => {
+    const now = new Date();
+    const todayIso = now.toISOString().slice(0, 10);
+    const todayDay = now.getUTCDate();
+
+    const soonDate = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const laterDate = new Date(now.getTime() + 9 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+    // Loan 1: EMI due today + ending in 9 days
+    const emiLoanRes = await api.post(
+      "/loans",
+      {
+        companyId: 1,
+        fundingType: "Bank Loan",
+        lenderName: "SBI EMI Alert Test",
+        principalAmount: 30000,
+        interestRate: 9,
+        startDate: todayIso,
+        dueDate: laterDate,
+        repaymentMode: "Monthly EMI",
+        emiAmount: 3000,
+        emiDay: todayDay,
+        alertEnabled: true
+      },
+      { token: adminToken }
+    );
+    assert.equal(emiLoanRes.status, 201);
+    const emiLoanId = emiLoanRes.body.loan.id;
+
+    // Loan 2: Hand Loan ending in 3 days
+    const endingSoonRes = await api.post(
+      "/loans",
+      {
+        companyId: 1,
+        fundingType: "Personal Hand Loan (Kadam)",
+        lenderName: "Kadam Due Soon",
+        principalAmount: 10000,
+        isInterestFree: true,
+        startDate: todayIso,
+        dueDate: soonDate,
+        repaymentMode: "Lump Sum",
+        alertEnabled: true
+      },
+      { token: adminToken }
+    );
+    assert.equal(endingSoonRes.status, 201);
+    const endingSoonId = endingSoonRes.body.loan.id;
+
+    // Default alert window is 5 days -> SBI EMI due today + Kadam due in 3 days should alert; 9-day ending should NOT yet alert
+    const alertsRes1 = await api.get("/loans/alerts?companyId=1", { token: adminToken });
+    assert.equal(alertsRes1.status, 200);
+    assert.ok(alertsRes1.body.alerts.some((a) => a.loanId === emiLoanId && a.alertType === "emi_due_today"));
+    assert.ok(alertsRes1.body.alerts.some((a) => a.loanId === endingSoonId && a.alertType === "loan_due_upcoming"));
+    assert.ok(!alertsRes1.body.alerts.some((a) => a.loanId === emiLoanId && a.alertType === "loan_due_upcoming"));
+
+    // Investor cannot change alert settings; Admin/Manager can expand window to 12 days
+    const invSettingsRes = await api.put(
+      "/loans/alert-settings",
+      { defaultAlertDaysBefore: 12 },
+      { token: investorToken }
+    );
+    assert.equal(invSettingsRes.status, 403);
+
+    const updateSettingsRes = await api.put(
+      "/loans/alert-settings",
+      {
+        enabled: true,
+        defaultAlertDaysBefore: 12,
+        enableEmiReminders: true,
+        enableDueDateReminders: true,
+        enableOverdueAlerts: true
+      },
+      { token: adminToken }
+    );
+    assert.equal(updateSettingsRes.status, 200);
+    assert.equal(updateSettingsRes.body.alertSettings.defaultAlertDaysBefore, 12);
+    assert.ok(updateSettingsRes.body.alerts.some((a) => a.loanId === emiLoanId && a.alertType === "loan_due_upcoming"));
+
+    // Recording this month's EMI repayment clears the current month's EMI due alert automatically
+    const payEmiRes = await api.post(
+      `/loans/${emiLoanId}/repay`,
+      { principalPaid: 3000, interestPaid: 0, paymentMethod: "Bank", paymentDate: todayIso },
+      { token: adminToken }
+    );
+    assert.equal(payEmiRes.status, 201);
+
+    const alertsAfterEmiPay = await api.get("/loans/alerts?companyId=1", { token: adminToken });
+    assert.ok(!alertsAfterEmiPay.body.alerts.some((a) => a.loanId === emiLoanId && a.alertType === "emi_due_today"));
+
+    // Muting alerts per loan hides remaining alerts for that loan
+    const muteRes = await api.put(
+      `/loans/${endingSoonId}`,
+      { alertEnabled: false },
+      { token: adminToken }
+    );
+    assert.equal(muteRes.status, 200);
+    const alertsAfterMute = await api.get("/loans/alerts?companyId=1", { token: adminToken });
+    assert.ok(!alertsAfterMute.body.alerts.some((a) => a.loanId === endingSoonId));
+  });
 });

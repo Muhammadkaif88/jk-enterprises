@@ -81,6 +81,7 @@ export default function NotificationCenterDrawer({
   billing = [],
   accounting = [],
   tasks = [],
+  loanAlerts = [],
   currentStaffMember = null,
   canManageTasks = false,
   onNavigateSection
@@ -92,6 +93,20 @@ export default function NotificationCenterDrawer({
 
     // 1. Assigned Task Notifications & Reminders (highest priority)
     list.push(...computeTaskAlerts(tasks, currentStaffMember, canManageTasks));
+
+    // 1b. Loan Payment Ending & Monthly EMI Alerts
+    (loanAlerts || []).forEach((alert) => {
+      list.push({
+        id: alert.id,
+        category: "loan",
+        type: alert.severity === "danger" ? "danger" : "warning",
+        icon: alert.severity === "danger" ? "🚨" : "⏰",
+        title: alert.title,
+        desc: alert.message,
+        time: alert.dueDate ? `Due ${alert.dueDate}` : "Reminder",
+        targetSection: "investments"
+      });
+    });
 
     // 2. Out of stock & Low stock
     inventory.forEach((i) => {
@@ -146,7 +161,7 @@ export default function NotificationCenterDrawer({
     });
 
     return list;
-  }, [tasks, currentStaffMember, canManageTasks, inventory, billing]);
+  }, [tasks, loanAlerts, currentStaffMember, canManageTasks, inventory, billing]);
 
   const unreadList = useMemo(() => {
     return notifications.filter((n) => !readIds.has(n.id));
