@@ -8,6 +8,7 @@ import ExecutiveDashboardWorkspace from "./ExecutiveDashboardWorkspace";
 import GlobalSearchModal from "./GlobalSearchModal";
 import NotificationCenterDrawer, { computeTaskAlerts } from "./NotificationCenterDrawer";
 import MonthlyAttendanceSummary from "./MonthlyAttendanceSummary";
+import CapitalLoansWorkspace from "./CapitalLoansWorkspace";
 import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
 const API_URL = import.meta.env.VITE_API_URL ||
@@ -19,7 +20,7 @@ const sections = [
   { id: "inventory", icon: "IN", label: "Components" },
   { id: "revenue", icon: "RV", label: "Revenue" },
   { id: "finance", icon: "AC", label: "Accounting" },
-  { id: "investments", icon: "IV", label: "Investment" },
+  { id: "investments", icon: "IV", label: "Capital & Loans" },
   { id: "billing", icon: "BL", label: "Billing" },
   { id: "printOrders", icon: "3D", label: "3D Orders" },
   { id: "projects", icon: "PR", label: "Projects" },
@@ -1047,12 +1048,16 @@ function AccountingWorkspace({
   const totalsFor = (transactions) => transactions.reduce((total, entry) => {
     const amount = Number(entry.amount || 0);
     if (entry.transactionType === "income") total.income += amount;
-    else total.expense += amount;
+    else if (entry.transactionType === "expense" || entry.transactionType === "purchase") total.expense += amount;
     total.count += 1;
     return total;
   }, { income: 0, expense: 0, count: 0 });
 
-  const cashBalance = finance.reduce((total, entry) => total + (entry.transactionType === "income" ? Number(entry.amount || 0) : -Number(entry.amount || 0)), 0);
+  const cashBalance = finance.reduce((total, entry) => {
+    const amt = Number(entry.amount || 0);
+    if (entry.transactionType === "income" || entry.transactionType === "liability_in") return total + amt;
+    return total - amt;
+  }, 0);
 
   const summaryCards = financeSummary ? [
     ["Today's Income", financeSummary.today.income, "positive"],
@@ -1169,7 +1174,7 @@ function AccountingWorkspace({
 
         <div className="accounting-filter-primary">
           <label className="accounting-search"><span>Search</span><input value={filters.search} onChange={(event) => updateFilter("search", event.target.value)} placeholder="Search transactions" /></label>
-          <label><span>Transaction Type</span><select value={filters.type} onChange={(event) => updateFilter("type", event.target.value)}><option value="all">All types</option><option value="income">Income</option><option value="expense">Expense</option><option value="purchase">Purchase</option></select></label>
+          <label><span>Transaction Type</span><select value={filters.type} onChange={(event) => updateFilter("type", event.target.value)}><option value="all">All types</option><option value="income">Income</option><option value="expense">Expense</option><option value="purchase">Purchase</option><option value="liability_in">Loan / Liability In</option><option value="liability_out">Loan Principal Out</option></select></label>
           <label><span>Category</span><select value={filters.category} onChange={(event) => updateFilter("category", event.target.value)}><option value="all">All categories</option>{categories.map((category) => <option value={category} key={category}>{category}</option>)}</select></label>
           <div className="accounting-filter-more-toggle">
             <button type="button" className={`accounting-more-filters-btn ${showMoreFilters ? "active" : ""}`} onClick={() => setShowMoreFilters((prev) => !prev)}>
@@ -1632,6 +1637,7 @@ export default function App() {
   const [printOrders, setPrintOrders] = useState([]);
   const [printAlerts, setPrintAlerts] = useState([]);
   const [investments, setInvestments] = useState([]);
+  const [loansData, setLoansData] = useState({ loans: [], repayments: [], summary: null });
   const [billing, setBilling] = useState([]);
   const [investorTransactions, setInvestorTransactions] = useState([]);
   const [selectedInvestorId, setSelectedInvestorId] = useState(null);
@@ -1819,13 +1825,14 @@ export default function App() {
 
     try {
       if (isInvestor) {
-        const [meInfo, companyRows, overviewData, financeRows, financeTotals, investmentRows, revSummary] = await Promise.all([
+        const [meInfo, companyRows, overviewData, financeRows, financeTotals, investmentRows, loanPayload, revSummary] = await Promise.all([
           api("/auth/me").catch(() => null),
           api("/companies"),
           api("/overview"),
           api("/finance"),
           api("/finance/summary"),
           api("/investments"),
+          api("/loans").catch(() => ({ loans: [], repayments: [], summary: null })),
           api("/revenue-summary")
         ]);
         if (meInfo?.rbac) setRbacState(meInfo.rbac);
@@ -1836,6 +1843,7 @@ export default function App() {
         setFinance(financeRows);
         setFinanceSummary(financeTotals);
         setInvestments(investmentRows);
+        setLoansData(loanPayload || { loans: [], repayments: [], summary: null });
         setRevenueSummary(revSummary);
         setBilling([]);
         setInventory([]);
@@ -1909,22 +1917,25 @@ export default function App() {
       }
 
       if (canViewFinance) {
-        const [financeRows, financeTotals, investmentRows, billingRows, revSummary] = await Promise.all([
+        const [financeRows, financeTotals, investmentRows, loanPayload, billingRows, revSummary] = await Promise.all([
           api("/finance"),
           api("/finance/summary"),
           api("/investments"),
+          api("/loans").catch(() => ({ loans: [], repayments: [], summary: null })),
           canEditFinance ? api("/billing") : Promise.resolve([]),
           api("/revenue-summary")
         ]);
         setFinance(financeRows);
         setFinanceSummary(financeTotals);
         setInvestments(investmentRows);
+        setLoansData(loanPayload || { loans: [], repayments: [], summary: null });
         setBilling(billingRows);
         setRevenueSummary(revSummary);
       } else {
         setFinance([]);
         setFinanceSummary(null);
         setInvestments([]);
+        setLoansData({ loans: [], repayments: [], summary: null });
         setBilling([]);
         setRevenueSummary(null);
       }
@@ -2823,20 +2834,24 @@ export default function App() {
         ) : null}
 
         {activeSection === "investments" ? (
-          <InvestmentSection
+          <CapitalLoansWorkspace
             investments={investments}
             investorTransactions={investorTransactions}
+            loansData={loansData}
             selectedInvestorId={selectedInvestorId}
             setSelectedInvestorId={setSelectedInvestorId}
             isTransactionModalOpen={isTransactionModalOpen}
             setIsTransactionModalOpen={setIsTransactionModalOpen}
             currency={currency}
             handleAction={handleAction}
+            api={api}
             canManageInvestments={canManageInvestments}
             isReadOnly={!canManageInvestments}
             selectedCompany={selectedCompany}
             companies={companies}
             refreshAll={refreshAll}
+            SectionCard={SectionCard}
+            DataTable={DataTable}
           />
         ) : null}
 

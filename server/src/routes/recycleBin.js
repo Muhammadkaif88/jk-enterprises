@@ -5,7 +5,7 @@ import { getRequestedCompanyId } from "../services/companyScope.js";
 
 export const recycleBinRouter = Router();
 
-const COLLECTIONS = ["inventory", "finance", "billing", "projects", "tasks", "investments", "notes", "attendanceLogs", "doubtClearance", "complaints", "staff", "customers"];
+const COLLECTIONS = ["inventory", "finance", "billing", "projects", "tasks", "investments", "loans", "notes", "attendanceLogs", "doubtClearance", "complaints", "staff", "customers"];
 
 function isOlderThanDays(timestamp, days = 10) {
   if (!timestamp) return false;
@@ -33,7 +33,7 @@ recycleBinRouter.get("/", authorize("admin"), (req, res) => {
         collection,
         companyId: entry.companyId,
         companyName: entry.companyName || "Unknown",
-        name: entry.partName || entry.title || entry.invoiceNumber || entry.staffName || entry.fullName || entry.name || entry.subject || "Unnamed Item",
+        name: entry.partName || entry.title || entry.invoiceNumber || entry.staffName || entry.fullName || entry.name || entry.subject || (entry.lenderName ? `${entry.fundingType || "Loan"}: ${entry.lenderName}` : "Unnamed Item"),
         deletedAt: entry.deletedAt,
         deletedBy: entry.deletedBy || "system",
         daysInBin: Math.floor((new Date() - new Date(entry.deletedAt)) / (1000 * 60 * 60 * 24)),
@@ -43,7 +43,7 @@ recycleBinRouter.get("/", authorize("admin"), (req, res) => {
       }));
 
     // Filter by company if needed
-    if (companyId) {
+    if (companyId && companyId !== "all") {
       recycledItems.push(...deleted.filter((item) => Number(item.companyId) === Number(companyId)));
     } else {
       recycledItems.push(...deleted);

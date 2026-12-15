@@ -6077,3 +6077,101 @@ select.line-select {
   font-size: 13px;
   font-weight: 700;
 }
+
+/* Capital & Loans (Investments & Liabilities) */
+.capital-loans-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.capital-loans-kpi-grid .accounting-summary-card small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.capital-loans-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.capital-loan-modal {
+  width: min(760px, 95vw);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.loan-status-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.loan-status-badge.active {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+
+.loan-status-badge.partial {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+.loan-status-badge.overdue {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+
+.loan-status-badge.closed {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+
+.loan-repay-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-alt, #f8fafc);
+  border: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+
+.loan-checkbox-inline {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  cursor: pointer;
+}
+
+.loan-checkbox-inline input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+@media (max-width: 960px) {
+  .capital-loans-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 580px) {
+  .capital-loans-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}

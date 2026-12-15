@@ -2,6 +2,7 @@ import { Router } from "express";
 import { authorize } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
+import { buildCapitalLoansSummary } from "../services/loanCalculations.js";
 
 export const investmentsRouter = Router();
 
@@ -13,13 +14,25 @@ investmentsRouter.get("/", authorize("investor"), (req, res) => {
   const now = new Date();
   const currentMonthStr = now.toISOString().slice(0, 7); // YYYY-MM
   const currentMonthFinance = db.finance.filter(f => 
-    (companyId === "all" || f.companyId === Number(companyId)) && 
-    (f.createdAt || "").startsWith(currentMonthStr)
+    !f.isDeleted &&
+    (companyId === "all" || Number(f.companyId) === Number(companyId)) && 
+    (f.entryDate || f.createdAt || "").startsWith(currentMonthStr)
   );
   
-  const revenue = currentMonthFinance.filter(f => f.transactionType === 'income').reduce((sum, f) => sum + f.amount, 0);
-  const expenses = currentMonthFinance.filter(f => f.transactionType !== 'income').reduce((sum, f) => sum + f.amount, 0);
-  const netProfit = revenue - expenses;
+  const revenue = currentMonthFinance
+    .filter(f => f.transactionType === 'income')
+    .reduce((sum, f) => sum + Number(f.amount || 0), 0);
+  const expenses = currentMonthFinance
+    .filter(f => f.transactionType === 'expense' || f.transactionType === 'purchase')
+    .reduce((sum, f) => sum + Number(f.amount || 0), 0);
+  const operatingNetProfit = revenue - expenses;
+
+  const scopedLoans = scopeRecords((db.loans || []).filter((entry) => !entry.isDeleted), companyId);
+  const loanSummary = buildCapitalLoansSummary([], scopedLoans);
+  const monthlyEmiCommitment = loanSummary.monthlyEmiCommitment;
+  const distributableProfit = operatingNetProfit > 0
+    ? Math.max(0, Number((operatingNetProfit - monthlyEmiCommitment).toFixed(2)))
+    : 0;
 
   const active = (db.investments || []).filter((entry) => !entry.isDeleted);
   const scoped = scopeRecords(active, companyId);
@@ -30,7 +43,7 @@ investmentsRouter.get("/", authorize("investor"), (req, res) => {
     const explicitReturned = Number(inv.returnedFund || 0);
     const explicitEquity = Number(inv.equityPct || 0);
     
-    const monthlyProfitShare = netProfit > 0 ? netProfit * (explicitEquity / 100) : 0;
+    const monthlyProfitShare = distributableProfit > 0 ? distributableProfit * (explicitEquity / 100) : 0;
     const cumulativeROI = explicitInvested > 0 ? (explicitReturned / explicitInvested) * 100 : 0;
 
     return {
@@ -40,7 +53,10 @@ investmentsRouter.get("/", authorize("investor"), (req, res) => {
       equityPct: explicitEquity,
       monthlyProfitShare: Math.round(monthlyProfitShare),
       cumulativeROI: Number(cumulativeROI.toFixed(1)),
-      netProfitForMonth: netProfit
+      netProfitForMonth: distributableProfit,
+      operatingNetProfit,
+      monthlyEmiCommitment,
+      distributableProfit
     };
   });
 

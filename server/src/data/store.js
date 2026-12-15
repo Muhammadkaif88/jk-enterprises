@@ -135,6 +135,8 @@ const seedData = {
   tasks: [],
   billing: [],
   investments: [],
+  loans: [],
+  loanRepayments: [],
   salaries: [],
   users: [
     {
@@ -434,6 +436,55 @@ function normalizeInvestorTransaction(entry) {
   };
 }
 
+function normalizeLoan(entry) {
+  const base = withCompany({
+    fundingType: "Personal Hand Loan (Kadam)",
+    lenderName: "",
+    principalAmount: 0,
+    interestRate: 0,
+    isInterestFree: false,
+    startDate: new Date().toISOString().slice(0, 10),
+    dueDate: "",
+    repaymentMode: "Flexible",
+    emiAmount: 0,
+    emiDay: null,
+    paymentAccount: "Bank",
+    principalRepaid: 0,
+    interestPaid: 0,
+    status: "Active",
+    notes: "",
+    financeDisbursementLogId: null,
+    ...entry
+  });
+
+  const derived = computeLoanState(base);
+
+  return {
+    ...base,
+    ...derived,
+    emiAmount: Math.max(0, Number(base.emiAmount || 0)),
+    emiDay: base.emiDay ? Number(base.emiDay) : null
+  };
+}
+
+function normalizeLoanRepayment(entry) {
+  const principalPaid = Math.max(0, Number(entry.principalPaid || 0));
+  const interestPaid = Math.max(0, Number(entry.interestPaid || 0));
+  return withCompany({
+    loanId: Number(entry.loanId || 0),
+    principalPaid,
+    interestPaid,
+    totalPaid: Number((principalPaid + interestPaid).toFixed(2)),
+    paymentMethod: entry.paymentMethod || "Bank",
+    referenceNo: entry.referenceNo || "",
+    paymentDate: entry.paymentDate || new Date().toISOString().slice(0, 10),
+    notes: entry.notes || "",
+    financePrincipalLogId: entry.financePrincipalLogId || null,
+    financeInterestLogId: entry.financeInterestLogId || null,
+    ...entry
+  });
+}
+
 function normalizeNote(entry) {
   const note = withCompany(entry);
   if (!note.details && note.content) {
@@ -529,6 +580,8 @@ function normalizeDb(data) {
     billing: (data.billing || seedData.billing).map(normalizeBillingEntry),
     investments: (data.investments || seedData.investments).map(normalizeInvestment),
     investorTransactions: (data.investorTransactions || seedData.investorTransactions || []).map(normalizeInvestorTransaction),
+    loans: (data.loans || seedData.loans || []).map(normalizeLoan),
+    loanRepayments: (data.loanRepayments || seedData.loanRepayments || []).map(normalizeLoanRepayment),
     salaries: (data.salaries || seedData.salaries || []).map(normalizeSalary),
     users,
     masterData: data.masterData || seedData.masterData,
@@ -566,6 +619,7 @@ function normalizeDb(data) {
 
 import { sanitizeDbForExport } from "../security/sanitizeExport.js";
 import { seedDefaultRbac } from "../security/permissions.js";
+import { computeLoanState } from "../services/loanCalculations.js";
 export { sanitizeDbForExport };
 
 function pickLatestExistingPath(paths) {

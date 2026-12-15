@@ -1,6 +1,6 @@
 # EDUKKIT ERP – Session Progress & Resume Notes
 
-**Last updated:** 2026-12-13  
+**Last updated:** 2026-12-16  
 **Production (`main`):** PR #1 merged `erp-upgrade` → `main` (includes up to commit `2bfc3d2`) — **LIVE** on `https://jk-enterprises-client-v8pa.vercel.app/`  
 **Work branch (`erp-upgrade`):** Clean working tree (keep `erp-upgrade` for all future Stage 2+ development; never push directly to `main`).
 
@@ -48,6 +48,11 @@
 6. *(Optional later)* Run `server/sql/001_phase_a_foundation.sql` in Supabase SQL Editor and test `scripts/migrate-phase-a.mjs --dry-run`.
 
 ### B. Next Build Plan (Local `erp-upgrade`, after 1–2 months live run or whenever ready)
+- **Completed Locally on `erp-upgrade` (Not yet pushed to GitHub / Vercel):**
+  - **Capital & Loans (`Investments & Liabilities`):** Upgraded `Investment` into `Capital & Loans` ([`client/src/CapitalLoansWorkspace.jsx`](file:///c:/Users/MUHAMMED%20KAIF/Documents/jk-enterprises/client/src/CapitalLoansWorkspace.jsx), [`server/src/routes/loans.js`](file:///c:/Users/MUHAMMED%20KAIF/Documents/jk-enterprises/server/src/routes/loans.js), [`server/src/services/loanCalculations.js`](file:///c:/Users/MUHAMMED%20KAIF/Documents/jk-enterprises/server/src/services/loanCalculations.js), [`server/sql/002_company_loans.sql`](file:///c:/Users/MUHAMMED%20KAIF/Documents/jk-enterprises/server/sql/002_company_loans.sql)).
+  - Includes 3 tabs (`Owner / Investor Capital`, `Bank & Financial Loans`, `Hand Loans / Kadam`), 4 summary KPIs (`Total Owner Investment`, `Total Active Loans / Kadam`, `Total Repaid`, `Pending Liability`), Pay/Repay with principal+interest split, status tracking (`Active`, `Partially Paid`, `Overdue`, `Closed`), P&L vs Cash Flow isolation (`liability_in`/`liability_out` vs `expense` `Loan Interest`), and Investor Profit Share Protection (`operatingNetProfit - monthlyEmiCommitment`).
+  - Also fixed `GET /api/recycle-bin` filtering when `companyId === "all"` ([`server/src/routes/recycleBin.js`](file:///c:/Users/MUHAMMED%20KAIF/Documents/jk-enterprises/server/src/routes/recycleBin.js)).
+  - Verified: `cd client && npx vite build` clean, `cd server && npm test` **129 / 129 passed** (`0` failed).
 - **Stage 2 — Hub 1 (`CRM & Production`):**
   1. Leads & Sales Pipeline
   2. Quotations & Proposals (PDF export + convert approved quote → Invoice)

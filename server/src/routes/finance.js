@@ -28,6 +28,15 @@ financeRouter.get("/summary", authorize("investor"), (req, res) => {
   const todayLogs = scopedFinance.filter((entry) => (entry.entryDate || entry.createdAt.slice(0, 10)) === todayKey);
   const monthLogs = scopedFinance.filter((entry) => (entry.entryDate || entry.createdAt.slice(0, 10)).startsWith(monthKey));
 
+  const liabilityIn = sumLogs(scopedFinance, "liability_in");
+  const liabilityOut = sumLogs(scopedFinance, "liability_out");
+  const cashBalance =
+    sumLogs(scopedFinance, "income") +
+    liabilityIn -
+    sumLogs(scopedFinance, "purchase") -
+    sumLogs(scopedFinance, "expense") -
+    liabilityOut;
+
   res.json({
     today: {
       income: sumLogs(todayLogs, "income"),
@@ -40,6 +49,11 @@ financeRouter.get("/summary", authorize("investor"), (req, res) => {
       purchase: sumLogs(monthLogs, "purchase"),
       expense: sumLogs(monthLogs, "expense"),
       profit: sumLogs(monthLogs, "income") - sumLogs(monthLogs, "purchase") - sumLogs(monthLogs, "expense")
+    },
+    cashFlow: {
+      liabilityIn,
+      liabilityOut,
+      cashBalance
     },
     recentExpenses: scopedFinance
       .filter((entry) => entry.transactionType === "expense")
