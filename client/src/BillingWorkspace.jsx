@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useMemo, useState } from "react";
 import CustomerManagementWorkspace from "./CustomerManagementWorkspace";
 import InvoiceBuilderWorkspace from "./InvoiceBuilderWorkspace";
@@ -275,7 +276,7 @@ export default function BillingWorkspace({
             onClick={() => setSelectedInvoice(row)}
             title="View Invoice"
           >
-            👁️ View
+            <ErpIcon name="eye" /> View
           </button>
           <button
             type="button"
@@ -283,7 +284,7 @@ export default function BillingWorkspace({
             onClick={() => handlePrint(row)}
             title="Print Invoice"
           >
-            🖨️ Print
+            <ErpIcon name="printer" /> Print
           </button>
           {isAdmin ? (
             <button
@@ -292,7 +293,7 @@ export default function BillingWorkspace({
               onClick={() => handleAction("DELETE", `/billing/${row.id}`)}
               title="Delete Invoice"
             >
-              🗑️
+              <ErpIcon name="trash" />
             </button>
           ) : null}
         </div>
@@ -301,11 +302,11 @@ export default function BillingWorkspace({
   ];
 
   const subTabs = [
-    { id: "dashboard", icon: "📊", label: "Dashboard" },
-    { id: "invoices", icon: "📄", label: `Invoices (${billing.length})` },
-    { id: "customers", icon: "👥", label: `Customers (${customersSummary.length})` },
-    { id: "quotations", icon: "📑", label: "Quotations" },
-    { id: "payments", icon: "💳", label: "Payments" }
+    { id: "dashboard", icon: "chart", label: "Dashboard" },
+    { id: "invoices", icon: "file", label: `Invoices (${billing.length})` },
+    { id: "customers", icon: "users", label: `Customers (${customersSummary.length})` },
+    { id: "quotations", icon: "files", label: "Quotations" },
+    { id: "payments", icon: "creditCard", label: "Payments" }
   ];
 
   if (isCreatingInvoice) {
@@ -341,7 +342,7 @@ export default function BillingWorkspace({
                 className={`tab-pill-btn ${activeSubTab === tab.id ? "active" : ""}`}
                 onClick={() => setActiveSubTab(tab.id)}
               >
-                {tab.icon} {tab.label}
+                <ErpIcon name={tab.icon} size={15} /> {tab.label}
               </button>
             ))}
           </div>
@@ -433,7 +434,7 @@ export default function BillingWorkspace({
             <div className="drawer-card-section" style={{ background: "#ffffff", flex: 2 }}>
               <div className="drawer-card-header" style={{ justifyContent: "space-between" }}>
                 <div className="drawer-card-header">
-                  <span className="section-icon">📑</span>
+                  <span className="section-icon"><ErpIcon name="files" /></span>
                   <h3>Recent Invoices</h3>
                 </div>
                 <button
@@ -487,7 +488,7 @@ export default function BillingWorkspace({
                                   className="quick-act-btn btn-details"
                                   onClick={() => setSelectedInvoice(bill)}
                                 >
-                                  👁️ View
+                                  <ErpIcon name="eye" /> View
                                 </button>
                                 <button
                                   type="button"
@@ -495,7 +496,7 @@ export default function BillingWorkspace({
                                   onClick={() => handlePrint(bill)}
                                   title="Download PDF / Print Invoice"
                                 >
-                                  🖨️ PDF
+                                  <ErpIcon name="printer" /> PDF
                                 </button>
                               </div>
                             </td>
@@ -517,7 +518,7 @@ export default function BillingWorkspace({
             {/* Recent Payments Panel */}
             <div className="drawer-card-section" style={{ background: "#ffffff", flex: 1 }}>
               <div className="drawer-card-header">
-                <span className="section-icon">💳</span>
+                <span className="section-icon"><ErpIcon name="creditCard" /></span>
                 <h3>Recent Payments</h3>
               </div>
 
@@ -535,7 +536,7 @@ export default function BillingWorkspace({
                   ))
                 ) : (
                   <div className="radar-empty-state" style={{ padding: "20px" }}>
-                    <span>💳</span>
+                    <span><ErpIcon name="creditCard" /></span>
                     <p>No payment settlements logged yet.</p>
                   </div>
                 )}
@@ -581,7 +582,7 @@ export default function BillingWorkspace({
             kicker="Sales Estimates"
           >
             <div className="radar-empty-state" style={{ padding: "40px 20px" }}>
-              <span>📑</span>
+              <span><ErpIcon name="files" /></span>
               <h3>Proforma Quotations Module</h3>
               <p className="muted-copy" style={{ maxWidth: "450px", margin: "8px auto 0" }}>
                 Create estimates and proforma quotes for prospective clients. Convert quotes to official tax invoices with a single click.
@@ -653,7 +654,7 @@ export default function BillingWorkspace({
               <div className="drawer-scroll-content">
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">👤</span>
+                    <span className="section-icon"><ErpIcon name="user" /></span>
                     <h3>Customer & Billing Info</h3>
                   </div>
                   <div className="form-group-grid">
@@ -706,7 +707,7 @@ export default function BillingWorkspace({
                 <div className="drawer-card-section">
                   <div className="drawer-card-header" style={{ justifyContent: "space-between" }}>
                     <div className="drawer-card-header">
-                      <span className="section-icon">📦</span>
+                      <span className="section-icon"><ErpIcon name="package" /></span>
                       <h3>Product Line Items</h3>
                     </div>
                     <button type="button" className="quick-act-btn btn-stock-in" onClick={addLine}>
@@ -796,7 +797,7 @@ export default function BillingWorkspace({
 
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">💰</span>
+                    <span className="section-icon"><ErpIcon name="wallet" /></span>
                     <h3>Settlement Totals</h3>
                   </div>
                   <div className="form-group-grid">
@@ -875,7 +876,7 @@ export default function BillingWorkspace({
                 className="save-row-btn"
                 onClick={() => handlePrint(selectedInvoice)}
               >
-                🖨️ Print / Download PDF
+                <ErpIcon name="printer" /> Print / Download PDF
               </button>
             </div>
           </div>
@@ -889,7 +890,7 @@ export default function BillingWorkspace({
             <div className="modal-head">
               <div>
                 <span className="kicker">Customer Management</span>
-                <h2>👤 + New Customer</h2>
+                <h2><ErpIcon name="user" /> + New Customer</h2>
               </div>
               <button type="button" className="close-modal-btn" onClick={() => setIsCustomerModalOpen(false)}>✕</button>
             </div>
@@ -912,7 +913,7 @@ export default function BillingWorkspace({
             <div className="modal-head">
               <div>
                 <span className="kicker">Sales Estimate</span>
-                <h2>📑 + New Quotation</h2>
+                <h2><ErpIcon name="files" /> + New Quotation</h2>
               </div>
               <button type="button" className="close-modal-btn" onClick={() => setIsQuotationModalOpen(false)}>✕</button>
             </div>

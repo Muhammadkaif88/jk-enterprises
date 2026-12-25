@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useMemo, useState, useEffect } from "react";
 import { authFetch } from "./authFetch.js";
 
@@ -165,12 +166,12 @@ export default function MasterDataWorkspace({ inventory = [], billing = [], API_
   };
 
   const tabsConfig = [
-    { id: "categories", icon: "📦", label: "Categories", kicker: "Component Classification" },
-    { id: "suppliers", icon: "🏢", label: "Suppliers", kicker: "Vendor Directory" },
-    { id: "units", icon: "📐", label: "Measurement Units", kicker: "Stock Units" },
-    { id: "brands", icon: "🏷️", label: "Brands", kicker: "Manufacturers" },
-    { id: "locations", icon: "🏭", label: "Storage Locations", kicker: "Bin & Shelf Codes" },
-    { id: "paymentMethods", icon: "💳", label: "Payment Methods", kicker: "Financial Channels" }
+    { id: "categories", icon: "package", label: "Categories", kicker: "Component Classification" },
+    { id: "suppliers", icon: "building", label: "Suppliers", kicker: "Vendor Directory" },
+    { id: "units", icon: "ruler", label: "Measurement Units", kicker: "Stock Units" },
+    { id: "brands", icon: "tag", label: "Brands", kicker: "Manufacturers" },
+    { id: "locations", icon: "factory", label: "Storage Locations", kicker: "Bin & Shelf Codes" },
+    { id: "paymentMethods", icon: "creditCard", label: "Payment Methods", kicker: "Financial Channels" }
   ];
 
   return (
@@ -194,7 +195,7 @@ export default function MasterDataWorkspace({ inventory = [], billing = [], API_
               setSearch("");
             }}
           >
-            <span className="subtab-icon">{t.icon}</span>
+            <span className="subtab-icon"><ErpIcon name={t.icon} size={15} /></span>
             <div className="subtab-text">
               <span className="subtab-kicker">{t.kicker}</span>
               <strong className="subtab-label">{t.label}</strong>
@@ -227,7 +228,7 @@ export default function MasterDataWorkspace({ inventory = [], billing = [], API_
       {/* 3. Toolbar & Add Button */}
       <div className="inventory-toolbar-card" style={{ marginTop: "16px" }}>
         <div className="inventory-search-wrap">
-          <span className="search-icon">🔍</span>
+          <span className="search-icon"><ErpIcon name="search" /></span>
           <input
             type="text"
             className="inventory-search-input"
@@ -314,7 +315,7 @@ export default function MasterDataWorkspace({ inventory = [], billing = [], API_
                           onClick={() => handleOpenEdit(row)}
                           title="Edit record"
                         >
-                          ✏️ Edit
+                          <ErpIcon name="edit" /> Edit
                         </button>
                         <button
                           type="button"
@@ -322,7 +323,7 @@ export default function MasterDataWorkspace({ inventory = [], billing = [], API_
                           onClick={() => handleDelete(row.id)}
                           title="Delete record"
                         >
-                          🗑️
+                          <ErpIcon name="trash" />
                         </button>
                       </div>
                     </td>
@@ -348,7 +349,7 @@ export default function MasterDataWorkspace({ inventory = [], billing = [], API_
               <div className="category-dialog-title-group">
                 <span className="category-dialog-kicker">Master Data Entry</span>
                 <h2 className="category-dialog-title">
-                  {modalMode === "add" ? `➕ Add ${tabsConfig.find((t) => t.id === activeTab)?.label}` : `✏️ Edit Record`}
+                  {modalMode === "add" ? `+ Add ${tabsConfig.find((t) => t.id === activeTab)?.label}` : (<><ErpIcon name="edit" /> Edit Record</>)}
                 </h2>
               </div>
               <button

@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useMemo, useState } from "react";
 
 function currency(n) {
@@ -264,7 +265,7 @@ export default function RevenueWorkspace({
 
         <div className="inventory-action-group">
           <button type="button" className="btn-secondary" onClick={handleExportCSV}>
-            📤 Export Revenue CSV
+            <ErpIcon name="upload" /> Export Revenue CSV
           </button>
         </div>
       </div>
@@ -299,7 +300,7 @@ export default function RevenueWorkspace({
       {/* 3. PROFIT & FINANCIAL SUMMARY PANEL */}
       <div className="drawer-card-section" style={{ background: "#ffffff", marginTop: "20px" }}>
         <div className="drawer-card-header">
-          <span className="section-icon">📈</span>
+          <span className="section-icon"><ErpIcon name="trending" /></span>
           <h3>Executive Profit & Margin Analysis</h3>
         </div>
 
@@ -336,7 +337,7 @@ export default function RevenueWorkspace({
         {/* Payment Channels Breakdown */}
         <div className="drawer-card-section" style={{ background: "#ffffff", flex: 1 }}>
           <div className="drawer-card-header">
-            <span className="section-icon">💳</span>
+            <span className="section-icon"><ErpIcon name="creditCard" /></span>
             <h3>Payment Method Distribution</h3>
           </div>
 
@@ -362,7 +363,7 @@ export default function RevenueWorkspace({
         {/* Business Insights Panel */}
         <div className="drawer-card-section" style={{ background: "#ffffff", flex: 1 }}>
           <div className="drawer-card-header">
-            <span className="section-icon">💡</span>
+            <span className="section-icon"><ErpIcon name="lightbulb" /></span>
             <h3>Executive Business Insights</h3>
           </div>
 
@@ -394,7 +395,7 @@ export default function RevenueWorkspace({
         {/* Top Customers */}
         <div className="drawer-card-section" style={{ background: "#ffffff", flex: 1 }}>
           <div className="drawer-card-header">
-            <span className="section-icon">👑</span>
+            <span className="section-icon"><ErpIcon name="crown" /></span>
             <h3>Top Revenue Customers</h3>
           </div>
 
@@ -429,7 +430,7 @@ export default function RevenueWorkspace({
         {/* Top Products */}
         <div className="drawer-card-section" style={{ background: "#ffffff", flex: 1 }}>
           <div className="drawer-card-header">
-            <span className="section-icon">🏆</span>
+            <span className="section-icon"><ErpIcon name="award" /></span>
             <h3>Top Selling Products</h3>
           </div>
 
@@ -466,18 +467,18 @@ export default function RevenueWorkspace({
       <div className="drawer-card-section" style={{ background: "#ffffff", marginTop: "20px" }}>
         <div className="drawer-card-header" style={{ justifyContent: "space-between" }}>
           <div className="drawer-card-header">
-            <span className="section-icon">📋</span>
+            <span className="section-icon"><ErpIcon name="clipboard" /></span>
             <h3>Master Revenue Transactions Ledger ({filteredList.length} records)</h3>
           </div>
           <button type="button" className="btn-secondary" onClick={handleExportCSV}>
-            📤 Export CSV
+            <ErpIcon name="upload" /> Export CSV
           </button>
         </div>
 
         {/* Search Bar */}
         <div className="inventory-toolbar-card" style={{ marginTop: "12px" }}>
           <div className="inventory-search-wrap">
-            <span className="search-icon">🔍</span>
+            <span className="search-icon"><ErpIcon name="search" /></span>
             <input
               type="text"
               className="inventory-search-input"

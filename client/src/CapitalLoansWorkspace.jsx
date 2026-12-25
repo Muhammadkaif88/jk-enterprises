@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useMemo, useState } from "react";
 
 const FUNDING_TYPES = [
@@ -408,10 +409,10 @@ export default function CapitalLoansWorkspace({
                     <div className="muted-copy" style={{ fontSize: "12px" }}>Due: {loan.dueDate || "Flexible"}</div>
                     <div style={{ marginTop: "4px" }}>
                       {loan.alertEnabled === false ? (
-                        <span className="loan-alert-pill muted">🔕 Alerts muted</span>
+                        <span className="loan-alert-pill muted"><ErpIcon name="bellOff" /> Alerts muted</span>
                       ) : (
                         <span className="loan-alert-pill">
-                          🔔 {loan.alertDaysBefore ?? alertSettings.defaultAlertDaysBefore}d reminder
+                          <ErpIcon name="bell" /> {loan.alertDaysBefore ?? alertSettings.defaultAlertDaysBefore}d reminder
                         </span>
                       )}
                     </div>
@@ -515,7 +516,7 @@ export default function CapitalLoansWorkspace({
               onClick={openAlertSetupModal}
               title="Configure EMI & Loan Due Date Alerts"
             >
-              🔔 Alert Setup ({alertSettings.enabled ? `${alertSettings.defaultAlertDaysBefore}d` : "Off"})
+              <ErpIcon name="bell" /> Alert Setup ({alertSettings.enabled ? `${alertSettings.defaultAlertDaysBefore}d` : "Off"})
             </button>
           ) : null}
         </div>
@@ -550,7 +551,7 @@ export default function CapitalLoansWorkspace({
         <section className="loan-alerts-panel" aria-label="Loan payment and EMI alerts">
           <div className="loan-alerts-head">
             <div>
-              <strong>🔔 Upcoming &amp; Overdue Loan / EMI Alerts ({loanAlerts.length})</strong>
+              <strong><ErpIcon name="bell" /> Upcoming &amp; Overdue Loan / EMI Alerts ({loanAlerts.length})</strong>
               <span className="muted-copy" style={{ marginLeft: "10px", fontSize: "12px" }}>
                 Reminding {alertSettings.defaultAlertDaysBefore} days ahead by default
               </span>
@@ -568,7 +569,7 @@ export default function CapitalLoansWorkspace({
                 <div key={alert.id} className={`loan-alert-card ${alert.severity}`}>
                   <div>
                     <div className="loan-alert-title">
-                      <span>{alert.severity === "danger" ? "🚨" : "⏰"}</span>
+                      <span>{alert.severity === "danger" ? <ErpIcon name="alertOctagon" /> : <ErpIcon name="clock" />}</span>
                       <strong>{alert.title}</strong>
                       {alert.companyName ? <span className="loan-alert-company">{alert.companyName}</span> : null}
                     </div>
@@ -1148,7 +1149,7 @@ export default function CapitalLoansWorkspace({
         <div className="modal-overlay">
           <div className="panel payment-method-box capital-loan-modal">
             <div className="modal-head">
-              <h3>🔔 Loan Payment &amp; EMI Alert Setup</h3>
+              <h3><ErpIcon name="bell" /> Loan Payment &amp; EMI Alert Setup</h3>
               <button type="button" className="btn-icon" onClick={() => setAlertSetupOpen(false)}>✕</button>
             </div>
             {loanError ? <div className="error-banner" style={{ marginBottom: "12px" }}>{loanError}</div> : null}

@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useMemo, useState } from "react";
 import { computeFinancialAndPaymentAlerts, computeTaskAlerts } from "./notificationHelpers";
 
@@ -42,7 +43,7 @@ export default function NotificationCenterDrawer({
         list.push({
           id: `NOTIF-OUT-${i.id}`,
           type: "danger",
-          icon: "🚨",
+          icon: "alertOctagon",
           title: `Out of Stock: ${i.name || i.partName}`,
           desc: `Stock is 0 PCS. Stock replenishment required immediately.`,
           time: "Just now",
@@ -52,7 +53,7 @@ export default function NotificationCenterDrawer({
         list.push({
           id: `NOTIF-LOW-${i.id}`,
           type: "warning",
-          icon: "⚠️",
+          icon: "alert",
           title: `Low Stock Reorder: ${i.name || i.partName}`,
           desc: `Current stock ${q} PCS is below reorder threshold (${minS} PCS).`,
           time: "Today",
@@ -65,7 +66,7 @@ export default function NotificationCenterDrawer({
     list.push({
       id: "NOTIF-SYS-DATA",
       type: "success",
-      icon: "🛡️",
+      icon: "shield",
       title: "System Data Backup Ready",
       desc: "All ERP records are backed up and isolated per company environment.",
       time: "System"
@@ -136,7 +137,7 @@ export default function NotificationCenterDrawer({
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px" }}>
                     <strong style={{ fontSize: "14px", display: "flex", alignItems: "center", gap: "8px", color: "var(--ink)", lineHeight: "1.4" }}>
-                      <span>{notif.icon}</span> <span>{notif.title}</span>
+                      <span style={{ display: "inline-flex", alignItems: "center" }}><ErpIcon name={notif.icon} size={15} /></span> <span>{notif.title}</span>
                     </strong>
                     <button
                       type="button"
@@ -162,7 +163,9 @@ export default function NotificationCenterDrawer({
             </div>
           ) : (
             <div className="radar-empty-state" style={{ padding: "40px", textAlign: "center" }}>
-              <span style={{ fontSize: "32px", display: "block", marginBottom: "8px" }}>🎉</span>
+              <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "48px", height: "48px", borderRadius: "14px", background: "#f0fdf4", color: "#15803d", margin: "0 auto 10px" }}>
+                <ErpIcon name="checkCircle" size={24} />
+              </span>
               <strong>All Caught Up!</strong>
               <p style={{ color: "var(--muted)", marginTop: "4px" }}>No new unread notifications at this time.</p>
             </div>

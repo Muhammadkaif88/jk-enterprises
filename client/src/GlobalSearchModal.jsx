@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useEffect, useMemo, useState } from "react";
 
 export default function GlobalSearchModal({
@@ -100,7 +101,7 @@ export default function GlobalSearchModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="inventory-search-wrap" style={{ padding: "16px", background: "#faf8f5", borderBottom: "1px solid var(--border)" }}>
-          <span className="search-icon" style={{ fontSize: "18px" }}>🔍</span>
+          <span className="search-icon" style={{ fontSize: "18px" }}><ErpIcon name="search" /></span>
           <input
             type="text"
             className="inventory-search-input"
@@ -127,7 +128,7 @@ export default function GlobalSearchModal({
                   }}
                 >
                   <span className="payment-activity-icon">
-                    {res.category === "Navigation" ? "📍" : res.category === "Invoices" ? "📄" : "📦"}
+                    {res.category === "Navigation" ? <ErpIcon name="pin" /> : res.category === "Invoices" ? <ErpIcon name="file" /> : <ErpIcon name="package" />}
                   </span>
                   <div className="payment-activity-details">
                     <strong>{res.label}</strong>

@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 function buildEsp32Sketch({ apiUrl, deviceKey }) {
@@ -330,7 +331,7 @@ export default function RfidAttendanceWorkspace({
     <div className="rfid-setup-wrapper">
       <div className="rfid-toggle-bar">
         <div>
-          <strong>📡 RFID Attendance Scanner Integration (ESP32 + RC522 / Manual Unified)</strong>
+          <strong><ErpIcon name="radio" /> RFID Attendance Scanner Integration (ESP32 + RC522 / Manual Unified)</strong>
           <p className="muted-copy" style={{ margin: "2px 0 0", fontSize: "12.5px" }}>
             Connect office RFID hardware so staff card taps automatically log Check-in, Cooldown protection, and Check-out alongside manual clicks.
           </p>
@@ -340,7 +341,7 @@ export default function RfidAttendanceWorkspace({
           className={expanded ? "cancel-row-btn" : "save-row-btn"}
           onClick={() => setExpanded((prev) => !prev)}
         >
-          {expanded ? "Hide RFID Setup" : "📡 Configure RFID & Cards"}
+          {expanded ? "Hide RFID Setup" : (<><ErpIcon name="radio" /> Configure RFID & Cards</>)}
         </button>
       </div>
 
@@ -449,7 +450,7 @@ export default function RfidAttendanceWorkspace({
             {latestGeneratedKey ? (
               <div className="rfid-secret-box">
                 <div>
-                  <strong>🔑 New Scanner API Key (shown once — copy into ESP32 code):</strong>
+                  <strong><ErpIcon name="key" /> New Scanner API Key (shown once — copy into ESP32 code):</strong>
                   <div style={{ marginTop: "6px", wordBreak: "break-all" }}>
                     <code>{latestGeneratedKey}</code>
                   </div>

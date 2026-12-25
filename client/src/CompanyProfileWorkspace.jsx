@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useEffect, useState } from "react";
 
 export default function CompanyProfileWorkspace({
@@ -120,7 +121,7 @@ export default function CompanyProfileWorkspace({
   if (!selectedCompanyInfo) {
     return (
       <div className="radar-empty-state" style={{ padding: "40px 20px" }}>
-        <span>🏢</span>
+        <span><ErpIcon name="building" /></span>
         <p>No company selected. Please select a company from the global switcher in the topbar.</p>
       </div>
     );
@@ -133,14 +134,14 @@ export default function CompanyProfileWorkspace({
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
           <div>
             <span className="radar-kicker">Active Company Profile</span>
-            <h2>🏢 {selectedCompanyInfo.name} Profile</h2>
+            <h2><ErpIcon name="building" /> {selectedCompanyInfo.name} Profile</h2>
             <p className="section-sub">
               Manage company information, branding, banking details and tax credentials. Updates sync automatically across Overview and Invoicing.
             </p>
           </div>
           {savedSuccess ? (
             <span className="inv-badge badge-ok" style={{ fontSize: "13px", padding: "6px 12px" }}>
-              ✅ Saved & Synced Globally
+              <ErpIcon name="checkCircle" /> Saved & Synced Globally
             </span>
           ) : null}
         </div>
@@ -150,7 +151,7 @@ export default function CompanyProfileWorkspace({
         {/* SECTION 1: Basic Information */}
         <div className="drawer-card-section" style={{ background: "#ffffff" }}>
           <div className="drawer-card-header">
-            <span className="section-icon">🏢</span>
+            <span className="section-icon"><ErpIcon name="building" /></span>
             <h3>Basic Information</h3>
           </div>
 
@@ -159,14 +160,14 @@ export default function CompanyProfileWorkspace({
               {logoPreview ? (
                 <img src={logoPreview} alt="Company Logo" />
               ) : (
-                <div className="logo-placeholder-icon">🏢</div>
+                <div className="logo-placeholder-icon"><ErpIcon name="building" /></div>
               )}
             </div>
             {isEditable ? (
               <div className="logo-upload-controls">
                 <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
                   <label className="btn-secondary" style={{ cursor: "pointer", display: "inline-block" }}>
-                    📷 Upload Company Logo
+                    <ErpIcon name="camera" /> Upload Company Logo
                     <input
                       type="file"
                       accept="image/*"
@@ -237,7 +238,7 @@ export default function CompanyProfileWorkspace({
         {/* SECTION 2: Contact Information */}
         <div className="drawer-card-section" style={{ background: "#ffffff", marginTop: "16px" }}>
           <div className="drawer-card-header">
-            <span className="section-icon">📞</span>
+            <span className="section-icon"><ErpIcon name="phone" /></span>
             <h3>Contact Information</h3>
           </div>
 
@@ -280,7 +281,7 @@ export default function CompanyProfileWorkspace({
         {/* SECTION 3: Address Information */}
         <div className="drawer-card-section" style={{ background: "#ffffff", marginTop: "16px" }}>
           <div className="drawer-card-header">
-            <span className="section-icon">📍</span>
+            <span className="section-icon"><ErpIcon name="pin" /></span>
             <h3>Registered Address</h3>
           </div>
 
@@ -345,7 +346,7 @@ export default function CompanyProfileWorkspace({
         {/* SECTION 4: Bank Details */}
         <div className="drawer-card-section" style={{ background: "#ffffff", marginTop: "16px" }}>
           <div className="drawer-card-header">
-            <span className="section-icon">🏦</span>
+            <span className="section-icon"><ErpIcon name="bank" /></span>
             <h3>Bank & Payment Settlement Details</h3>
           </div>
 
@@ -421,7 +422,7 @@ export default function CompanyProfileWorkspace({
         {/* SECTION 5: Business & Tax Credentials (Optional) */}
         <div className="drawer-card-section" style={{ background: "#ffffff", marginTop: "16px" }}>
           <div className="drawer-card-header">
-            <span className="section-icon">📜</span>
+            <span className="section-icon"><ErpIcon name="history" /></span>
             <h3>Business Registration & Tax Credentials (Optional)</h3>
           </div>
 

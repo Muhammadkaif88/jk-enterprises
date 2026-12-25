@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useMemo, useState } from "react";
 import { API_URL, authFetch } from "./authFetch.js";
 import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
@@ -326,7 +327,7 @@ export default function InvoiceListWorkspace({
           ) : null}
 
           <button type="button" className="btn-secondary" onClick={handleBulkExportCSV}>
-            📤 Export CSV
+            <ErpIcon name="upload" /> Export CSV
           </button>
         </div>
       </div>
@@ -385,12 +386,12 @@ export default function InvoiceListWorkspace({
           </div>
 
           <div className="billing-quick-btn-group">
-            <button type="button" className="btn-secondary" onClick={handleBulkPrint}>🖨️ Print Selected</button>
-            <button type="button" className="btn-secondary" onClick={handleBulkExportCSV}>📤 Export Selected</button>
-            <button type="button" className="btn-secondary" onClick={handleBulkMarkPaid}>✅ Mark as Paid</button>
-            <button type="button" className="btn-secondary" onClick={handleBulkCancel}>🚫 Cancel Selected</button>
+            <button type="button" className="btn-secondary" onClick={handleBulkPrint}><ErpIcon name="printer" /> Print Selected</button>
+            <button type="button" className="btn-secondary" onClick={handleBulkExportCSV}><ErpIcon name="upload" /> Export Selected</button>
+            <button type="button" className="btn-secondary" onClick={handleBulkMarkPaid}><ErpIcon name="checkCircle" /> Mark as Paid</button>
+            <button type="button" className="btn-secondary" onClick={handleBulkCancel}><ErpIcon name="ban" /> Cancel Selected</button>
             {isAdmin ? (
-              <button type="button" className="quick-act-btn btn-stock-out" onClick={handleBulkDelete}>🗑️ Delete Selected</button>
+              <button type="button" className="quick-act-btn btn-stock-out" onClick={handleBulkDelete}><ErpIcon name="trash" /> Delete Selected</button>
             ) : null}
           </div>
         </div>
@@ -399,7 +400,7 @@ export default function InvoiceListWorkspace({
       {/* 4. SEARCH & STICKY FILTER TOOLBAR */}
       <div className="inventory-toolbar-card" style={{ marginTop: "16px" }}>
         <div className="inventory-search-wrap">
-          <span className="search-icon">🔍</span>
+          <span className="search-icon"><ErpIcon name="search" /></span>
           <input
             type="text"
             className="inventory-search-input"
@@ -538,7 +539,7 @@ export default function InvoiceListWorkspace({
                             onClick={() => setSelectedInvoiceDetails(bill)}
                             title="View Invoice Details"
                           >
-                            👁️ View
+                            <ErpIcon name="eye" /> View
                           </button>
 
                           <button
@@ -547,7 +548,7 @@ export default function InvoiceListWorkspace({
                             onClick={() => openInvoicePdf(bill, resolveCompanyForBill(bill, companies, selectedCompanyInfo))}
                             title="Download PDF / Print Invoice"
                           >
-                            🖨️ PDF
+                            <ErpIcon name="printer" /> PDF
                           </button>
 
                           {balance > 0 && canManage ? (
@@ -560,7 +561,7 @@ export default function InvoiceListWorkspace({
                               }}
                               title="Record Payment"
                             >
-                              💳 Pay
+                              <ErpIcon name="creditCard" /> Pay
                             </button>
                           ) : null}
 
@@ -571,7 +572,7 @@ export default function InvoiceListWorkspace({
                               onClick={() => handleAction("DELETE", `/billing/${bill.id}`)}
                               title="Delete Invoice"
                             >
-                              🗑️
+                              <ErpIcon name="trash" />
                             </button>
                           ) : null}
                         </div>
@@ -632,7 +633,7 @@ export default function InvoiceListWorkspace({
               {/* SECTION 1: Invoice Information */}
               <div className="drawer-card-section">
                 <div className="drawer-card-header">
-                  <span className="section-icon">📜</span>
+                  <span className="section-icon"><ErpIcon name="history" /></span>
                   <h3>1. Invoice Overview</h3>
                 </div>
                 <div className="details-info-grid">
@@ -648,7 +649,7 @@ export default function InvoiceListWorkspace({
               {/* SECTION 2: Customer Information */}
               <div className="drawer-card-section">
                 <div className="drawer-card-header">
-                  <span className="section-icon">👤</span>
+                  <span className="section-icon"><ErpIcon name="user" /></span>
                   <h3>2. Customer Details</h3>
                 </div>
                 <div className="details-info-grid">
@@ -661,7 +662,7 @@ export default function InvoiceListWorkspace({
               {/* SECTION 3: Product Line Items List */}
               <div className="drawer-card-section">
                 <div className="drawer-card-header">
-                  <span className="section-icon">📦</span>
+                  <span className="section-icon"><ErpIcon name="package" /></span>
                   <h3>3. Purchased Products</h3>
                 </div>
                 <div className="table-wrap">
@@ -693,7 +694,7 @@ export default function InvoiceListWorkspace({
               {/* SECTION 4: Financial & Payment Receipts */}
               <div className="drawer-card-section">
                 <div className="drawer-card-header">
-                  <span className="section-icon">💰</span>
+                  <span className="section-icon"><ErpIcon name="wallet" /></span>
                   <h3>4. Settlement & Payments</h3>
                 </div>
                 <div className="details-info-grid">
@@ -717,7 +718,7 @@ export default function InvoiceListWorkspace({
                 </div>
                 <div className="recent-payments-list">
                   <div className="payment-activity-item">
-                    <div className="payment-icon-badge">✨</div>
+                    <div className="payment-icon-badge"><ErpIcon name="sparkles" /></div>
                     <div className="payment-item-info">
                       <strong>Invoice Created</strong>
                       <span>Generated on {selectedInvoiceDetails.invoiceDate} by {selectedInvoiceDetails.salesPerson || "Admin"}</span>
@@ -725,7 +726,7 @@ export default function InvoiceListWorkspace({
                   </div>
                   {Number(selectedInvoiceDetails.paidAmount || 0) > 0 && (
                     <div className="payment-activity-item">
-                      <div className="payment-icon-badge">💳</div>
+                      <div className="payment-icon-badge"><ErpIcon name="creditCard" /></div>
                       <div className="payment-item-info">
                         <strong>Payment Recorded ({currency(selectedInvoiceDetails.paidAmount)})</strong>
                         <span>Settled via {selectedInvoiceDetails.paymentMethod || "Bank / UPI"}</span>
@@ -734,7 +735,7 @@ export default function InvoiceListWorkspace({
                   )}
                   {selectedInvoiceDetails.status === "Cancelled" && (
                     <div className="payment-activity-item" style={{ background: "#fef2f2" }}>
-                      <div className="payment-icon-badge" style={{ background: "#fee2e2", color: "#dc2626" }}>🚫</div>
+                      <div className="payment-icon-badge" style={{ background: "#fee2e2", color: "#dc2626" }}><ErpIcon name="ban" /></div>
                       <div className="payment-item-info">
                         <strong style={{ color: "#dc2626" }}>Invoice Voided / Cancelled</strong>
                         <span>Status updated to Cancelled</span>
@@ -747,7 +748,7 @@ export default function InvoiceListWorkspace({
               {/* SECTION 6: Notes */}
               <div className="drawer-card-section">
                 <div className="drawer-card-header">
-                  <span className="section-icon">📝</span>
+                  <span className="section-icon"><ErpIcon name="edit" /></span>
                   <h3>6. Notes & Instructions</h3>
                 </div>
                 <p className="details-notes-text">{selectedInvoiceDetails.customerNotes || "Thank you for doing business with us!"}</p>
@@ -766,7 +767,7 @@ export default function InvoiceListWorkspace({
                   )
                 }
               >
-                🖨️ Print / Download PDF
+                <ErpIcon name="printer" /> Print / Download PDF
               </button>
             </div>
           </div>
@@ -780,7 +781,7 @@ export default function InvoiceListWorkspace({
             <div className="modal-head">
               <div>
                 <span className="kicker">Record Payment Settlement</span>
-                <h2>💳 Pay Invoice #{paymentModalInvoice.invoiceNumber}</h2>
+                <h2><ErpIcon name="creditCard" /> Pay Invoice #{paymentModalInvoice.invoiceNumber}</h2>
               </div>
               <button type="button" className="close-modal-btn" onClick={() => setPaymentModalInvoice(null)}>✕</button>
             </div>

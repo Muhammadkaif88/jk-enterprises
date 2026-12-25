@@ -1,3 +1,4 @@
+import ErpIcon from "../components/ErpIcon";
 import { useEffect, useState } from "react";
 import { authFetch } from "../authFetch.js";
 
@@ -282,7 +283,7 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
     <div className="settings-section-view">
       <div className="section-title-wrap">
         <span className="radar-kicker">Dynamic RBAC & Security Control</span>
-        <h2>👥 User, Role & Permission Management</h2>
+        <h2><ErpIcon name="users" /> User, Role & Permission Management</h2>
         <p className="section-sub">
           Configure custom roles, module permission matrix, per-user allow/deny overrides, company modules, and review read-only audit logs.
         </p>
@@ -290,10 +291,10 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
 
       <div className="master-subtab-bar" style={{ marginBottom: "16px" }}>
         {[
-          { id: "users", label: "👤 Users & Overrides" },
-          { id: "matrix", label: "🛡️ Roles & Permission Matrix" },
-          { id: "modules", label: "🧩 Company Modules" },
-          { id: "audit", label: "📜 Audit Logs" }
+          { id: "users", icon: "user", label: "Users & Overrides" },
+          { id: "matrix", icon: "shield", label: "Roles & Permission Matrix" },
+          { id: "modules", icon: "puzzle", label: "Company Modules" },
+          { id: "audit", icon: "history", label: "Audit Logs" }
         ].map((tab) => (
           <button
             key={tab.id}
@@ -301,19 +302,19 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
             className={`filter-btn ${subTab === tab.id ? "active" : ""}`}
             onClick={() => setSubTab(tab.id)}
           >
-            {tab.label}
+            <ErpIcon name={tab.icon} size={15} /> {tab.label}
           </button>
         ))}
       </div>
 
       {notice ? (
         <div className="drive-feedback-banner" style={{ marginBottom: "12px", borderColor: "#86efac", background: "#f0fdf4", color: "#166534" }}>
-          ✅ {notice}
+          <ErpIcon name="checkCircle" /> {notice}
         </div>
       ) : null}
       {errorMsg ? (
         <div className="drive-feedback-banner" style={{ marginBottom: "12px", borderColor: "#fca5a5", background: "#fef2f2", color: "#b91c1c" }}>
-          ❌ {errorMsg}
+          <ErpIcon name="xCircle" /> {errorMsg}
         </div>
       ) : null}
 
@@ -359,7 +360,7 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
                     className="filter-btn"
                     onClick={() => handleToggleUserStatus(selectedUser)}
                   >
-                    {selectedUser.disabled ? "✅ Activate User" : "⛔ Deactivate User"}
+                    {selectedUser.disabled ? (<><ErpIcon name="checkCircle" /> Activate User</>) : (<><ErpIcon name="ban" /> Deactivate User</>)}
                   </button>
                 </div>
 
@@ -375,7 +376,7 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
                         style={{ padding: "4px 10px", fontSize: "12px" }}
                         onClick={() => setEditRoleIds([])}
                       >
-                        🚫 Clear All Roles (Zero Access)
+                        <ErpIcon name="ban" /> Clear All Roles (Zero Access)
                       </button>
                     ) : null}
                   </div>
@@ -465,7 +466,7 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
 
                 <div style={{ marginTop: "14px" }}>
                   <button type="button" className="save-row-btn" onClick={handleSaveUserPermissions}>
-                    💾 Save User Roles & Overrides
+                    <ErpIcon name="save" /> Save User Roles & Overrides
                   </button>
                 </div>
               </>
@@ -512,12 +513,12 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
                 </select>
                 {selectedRole && !selectedRole.isSystem ? (
                   <button type="button" className="filter-btn" onClick={() => handleDeleteRole(selectedRole)}>
-                    🗑️ Delete Role
+                    <ErpIcon name="trash" /> Delete Role
                   </button>
                 ) : null}
               </div>
               <button type="button" className="save-row-btn" onClick={handleSaveRoleMatrix}>
-                💾 Save Matrix for Role
+                <ErpIcon name="save" /> Save Matrix for Role
               </button>
             </div>
 

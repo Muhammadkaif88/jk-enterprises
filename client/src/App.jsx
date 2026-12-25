@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import RecycleBinSection from "./RecycleBinSection";
 import InventoryWorkspace from "./InventoryWorkspace";
@@ -234,14 +235,15 @@ function parseLineItems(text) {
     });
 }
 
-function SectionCard({ title, kicker, children }) {
+function SectionCard({ title, kicker, actions = null, children }) {
   return (
     <section className="panel">
-      <div className="panel-head">
+      <div className={`panel-head${actions ? " has-actions" : ""}`}>
         <div>
           <p className="kicker">{kicker}</p>
           <h2>{title}</h2>
         </div>
+        {actions ? <div className="panel-head-actions">{actions}</div> : null}
       </div>
       {children}
     </section>
@@ -503,14 +505,14 @@ function CompaniesSection({ companies, onCreate, onUpdate, onArchive, onRestore,
             </div>
             {company.description && <p className="project-copy">{company.description}</p>}
             <div style={{ fontSize: "13px", color: "#666", display: "flex", flexDirection: "column", gap: "2px", margin: "8px 0" }}>
-              {company.businessType && <span>🏷 {company.businessType}</span>}
-              {company.phone && <span>📞 {company.phone}</span>}
-              {company.email && <span>✉️ {company.email}</span>}
+              {company.businessType && <span><ErpIcon name="tag" /> {company.businessType}</span>}
+              {company.phone && <span><ErpIcon name="phone" /> {company.phone}</span>}
+              {company.email && <span><ErpIcon name="mail" /> {company.email}</span>}
               {(company.address || company.city || company.state || company.pinCode) && (
-                <span>📍 {[company.address, company.city, company.state, company.pinCode, company.country].filter(Boolean).join(", ")}</span>
+                <span><ErpIcon name="pin" /> {[company.address, company.city, company.state, company.pinCode, company.country].filter(Boolean).join(", ")}</span>
               )}
               {(company.bankName || company.accountNumber || company.ifsc || company.upiId) && (
-                <span>🏦 {[company.bankName, company.accountNumber && `A/C ${company.accountNumber}`, company.ifsc, company.upiId].filter(Boolean).join(" · ")}</span>
+                <span><ErpIcon name="bank" /> {[company.bankName, company.accountNumber && `A/C ${company.accountNumber}`, company.ifsc, company.upiId].filter(Boolean).join(" · ")}</span>
               )}
             </div>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
@@ -676,7 +678,7 @@ function PrintOrdersSection({ orders, alerts, companies, canEdit, selectedCompan
               fontSize: "13px", color: alert.type === "overdue" ? "#c0392b" : "#b85c00",
               display: "flex", alignItems: "center", gap: "8px"
             }}>
-              ⚠️ {alert.message}
+              <ErpIcon name="alert" /> {alert.message}
             </div>
           ))}
         </div>
@@ -793,20 +795,20 @@ function PrintOrdersSection({ orders, alerts, companies, canEdit, selectedCompan
                     </div>
                     <p className="project-copy">{order.description}</p>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px", fontSize: "13px", margin: "8px 0" }}>
-                      {order.material && <span>🧱 {order.material} {order.color && `· ${order.color}`}</span>}
-                      <span>📦 Qty: {order.quantity}</span>
-                      <span>💰 Total: {currency(order.amount)}</span>
+                      {order.material && <span><ErpIcon name="layers" /> {order.material} {order.color && `· ${order.color}`}</span>}
+                      <span><ErpIcon name="package" /> Qty: {order.quantity}</span>
+                      <span><ErpIcon name="wallet" /> Total: {currency(order.amount)}</span>
                       <span style={{ color: order.amount - order.advancePaid > 0 ? "#c0392b" : "#1a6b2a" }}>
                         {order.amount - order.advancePaid > 0
-                          ? `⚠ Balance: ${currency(order.amount - order.advancePaid)}`
+                          ? (<><ErpIcon name="alert" /> Balance: {currency(order.amount - order.advancePaid)}</>)
                           : "✓ Fully paid"}
                       </span>
-                      {order.dueDate && <span>📅 Due: {order.dueDate}</span>}
-                      {order.clientPhone && <span>📞 {order.clientPhone}</span>}
+                      {order.dueDate && <span><ErpIcon name="calendar" /> Due: {order.dueDate}</span>}
+                      {order.clientPhone && <span><ErpIcon name="phone" /> {order.clientPhone}</span>}
                     </div>
                     {order.notes && <p style={{ fontSize: "12px", color: "#888", margin: "4px 0 0" }}>{order.notes}</p>}
                     <div style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
-                      <button type="button" className="filter-btn" onClick={() => handleInvoicePrint(order)}>🖨 Invoice</button>
+                      <button type="button" className="filter-btn" onClick={() => handleInvoicePrint(order)}><ErpIcon name="printer" /> Invoice</button>
                       {canEdit && <>
                         <button type="button" className="filter-btn" onClick={() => startEdit(order)}>Edit</button>
                         <button type="button" className="filter-btn" style={{ color: "#c0392b" }} onClick={() => { if (window.confirm("Delete this order?")) onDelete(order.id); }}>Delete</button>
@@ -1673,12 +1675,18 @@ export default function App() {
   const [salaryPayBasis, setSalaryPayBasis] = useState("hours");
   const [salaryStdHours, setSalaryStdHours] = useState(8);
   const [salarySyncBusy, setSalarySyncBusy] = useState(false);
+  const [salarySearch, setSalarySearch] = useState("");
+  const [salaryStaffFilter, setSalaryStaffFilter] = useState("all");
+  const [salaryStatusFilter, setSalaryStatusFilter] = useState("all");
   const [message, setMessage] = useState("");
   const refreshInFlight = useRef(false);
 
   const [selectedCircuitFiles, setSelectedCircuitFiles] = useState([]);
   const [selectedProjectFiles, setSelectedProjectFiles] = useState([]);
   const [selectedIdeaFiles, setSelectedIdeaFiles] = useState([]);
+  const [showAddStaffModal, setShowAddStaffModal] = useState(false);
+  const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
+  const [showCreateIdeaModal, setShowCreateIdeaModal] = useState(false);
   const [driveStatus, setDriveStatus] = useState({ configured: false, mode: null });
   const [rbacState, setRbacState] = useState(null);
 
@@ -2676,7 +2684,7 @@ export default function App() {
           </button>
         </div>
         {task.status === "review" ? <p className="task-meta">Waiting for admin/manager approval.</p> : null}
-        {task.status === "done" ? <p className="task-meta">✅ Approved complete.</p> : null}
+        {task.status === "done" ? <p className="task-meta"><ErpIcon name="checkCircle" /> Approved complete.</p> : null}
       </article>
     );
   }
@@ -2782,7 +2790,7 @@ export default function App() {
               style={{ display: "flex", alignItems: "center", gap: "6px", padding: "6px 12px", fontSize: "13px" }}
               onClick={() => setIsGlobalSearchOpen(true)}
             >
-              <span>🔍 Search</span>
+              <span><ErpIcon name="search" /> Search</span>
               <span className="kbd-shortcut-pill">Ctrl + K</span>
             </button>
 
@@ -2794,7 +2802,7 @@ export default function App() {
               onClick={() => setIsNotificationCenterOpen(true)}
               title="Notifications & Task Reminders"
             >
-              🔔
+              <ErpIcon name="bell" />
               {totalBellAlerts > 0 ? (
                 <span className="bell-count-badge">{totalBellAlerts}</span>
               ) : (
@@ -2803,7 +2811,7 @@ export default function App() {
             </button>
 
             <div className="company-selector-pill">
-              <span className="company-pill-icon">🏢</span>
+              <span className="company-pill-icon"><ErpIcon name="building" /></span>
               <select value={selectedCompany} onChange={(event) => setSelectedCompany(event.target.value)}>
                 {isAdmin ? <option value="all">All Companies (Global)</option> : null}
                 {availableCompanies.map((company) => (
@@ -2859,7 +2867,7 @@ export default function App() {
           <div className={`task-reminder-banner ${myTaskReminders.some((r) => r.type === "danger") ? "urgent" : ""}`}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <strong>
-                {myTaskReminders.some((r) => r.type === "danger") ? "🔥 Task Reminder:" : "📌 Assigned Tasks:"}
+                {myTaskReminders.some((r) => r.type === "danger") ? (<><ErpIcon name="flame" /> Task Reminder:</>) : (<><ErpIcon name="bookmark" /> Assigned Tasks:</>)}
               </strong>
               <span>
                 You have <strong>{myTaskReminders.length}</strong> active task reminder{myTaskReminders.length === 1 ? "" : "s"} ({myTaskReminders[0].title}).
@@ -2893,7 +2901,7 @@ export default function App() {
           <div className={`task-reminder-banner ${loanAlerts.some((a) => a.severity === "danger") ? "urgent" : ""}`}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <strong>
-                {loanAlerts.some((a) => a.severity === "danger") ? "🚨 Loan / EMI Alert:" : "⏰ Upcoming Loan / EMI:"}
+                {loanAlerts.some((a) => a.severity === "danger") ? (<><ErpIcon name="alertOctagon" /> Loan / EMI Alert:</>) : (<><ErpIcon name="clock" /> Upcoming Loan / EMI:</>)}
               </strong>
               <span>
                 <strong>{loanAlerts.length}</strong> loan payment / EMI reminder{loanAlerts.length === 1 ? "" : "s"} ({loanAlerts[0].title}).
@@ -3057,134 +3065,185 @@ export default function App() {
         ) : null}
 
         {activeSection === "projects" ? (
-          <SectionCard title="Project Vault" kicker="Cloudflare R2 + Google Drive Auto-Save">
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "12px",
-                flexWrap: "wrap",
-                padding: "10px 14px",
-                marginBottom: "16px",
-                borderRadius: "10px",
-                background: driveStatus.configured ? "#f0fdf4" : "#f8fafc",
-                border: `1px solid ${driveStatus.configured ? "#bbf7d0" : "#e2e8f0"}`,
-                fontSize: "12.5px",
-                color: driveStatus.configured ? "#166534" : "#475569"
-              }}
-            >
-              <span>
-                {driveStatus.configured
-                  ? "☁️ Google Drive Auto-Save is ACTIVE — every new project & uploaded file is automatically saved into a Google Drive folder (+ Cloudflare R2)."
-                  : "☁️ Google Drive Auto-Save is ready — direct uploads currently save to Cloudflare R2 / DB. Add GOOGLE_DRIVE_* keys in Vercel to auto-save directly into your Google Drive folder."}
-              </span>
-            </div>
-            <form
-              className="project-form"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                const formData = new FormData(event.target);
-                const data = {
-                  projectName: formData.get("projectName"),
-                  googleDriveUrl: String(formData.get("googleDriveUrl") || "").trim(),
-                  projectDetails: formData.get("projectDetails"),
-                  projectCode: formData.get("projectCode"),
-                  usedComponents: parseList(formData.get("usedComponents")),
-                  circuitAttachments: await filesToDataUrls(event.target.circuitFiles.files),
-                  projectFiles: await filesToDataUrls(event.target.projectFiles.files),
-                  imageAttachments: []
-                };
-                await handleAction("POST", "/projects", withSelectedCompany(data));
-                event.target.reset();
-                setSelectedCircuitFiles([]);
-                setSelectedProjectFiles([]);
-              }}
-            >
-              <div className="project-form-section">
-                <p className="kicker">Project Name</p>
-                <input name="projectName" placeholder="Project name" required />
-                <p className="kicker" style={{ marginTop: "8px" }}>Extra Google Drive Link (Optional — for very large files/videos)</p>
-                <input
-                  name="googleDriveUrl"
-                  type="url"
-                  placeholder="https://drive.google.com/drive/folders/..."
-                />
-                <small style={{ color: "var(--muted)", fontSize: "12px" }}>
-                  Leave blank to auto-create a Google Drive folder when Drive Auto-Save is enabled, or paste your own Drive link for huge files.
-                </small>
-              </div>
-
-              <div className="project-form-section">
-                <p className="kicker">Project Circuit Diagram</p>
-                <label className="upload-box">
-                  <span>Upload circuit diagram files</span>
-                  <small>Images and PDF documents</small>
-                  <input
-                    name="circuitFiles"
-                    type="file"
-                    accept="image/*,.pdf"
-                    multiple
-                    onChange={(e) => setSelectedCircuitFiles(Array.from(e.target.files || []))}
-                  />
-                </label>
-                {selectedCircuitFiles.length > 0 && (
-                  <div className="upload-success-indicator">
-                    <span className="success-badge">✓ Selected ({selectedCircuitFiles.length} file(s))</span>
-                    <ul className="selected-files-list">
-                      {selectedCircuitFiles.map((file, i) => (
-                        <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
-                      ))}
-                    </ul>
+          <SectionCard
+            title="Project Vault"
+            kicker="Cloudflare R2 + Google Drive Auto-Save"
+            actions={
+              (isAdmin || canEditProjects || hasPerm("projects", "create")) ? (
+                <button
+                  type="button"
+                  className="erp-action-pill-btn"
+                  onClick={() => setShowCreateProjectModal(true)}
+                >
+                  <ErpIcon name="folder" size={15} /> + Create Project
+                </button>
+              ) : null
+            }
+          >
+            {showCreateProjectModal ? (
+              <div
+                className="erp-create-modal-backdrop"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget) setShowCreateProjectModal(false);
+                }}
+              >
+                <div className="erp-create-modal-card" style={{ maxWidth: "840px" }}>
+                  <div className="erp-create-modal-head">
+                    <div>
+                      <p className="kicker">Project Vault</p>
+                      <h3><ErpIcon name="folder" size={18} /> Create New Project</h3>
+                    </div>
+                    <button
+                      type="button"
+                      className="erp-create-modal-close"
+                      aria-label="Close modal"
+                      onClick={() => setShowCreateProjectModal(false)}
+                    >
+                      ✕
+                    </button>
                   </div>
-                )}
-              </div>
+                  <div className="erp-create-modal-body">
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "12px",
+                        flexWrap: "wrap",
+                        padding: "10px 14px",
+                        marginBottom: "16px",
+                        borderRadius: "10px",
+                        background: driveStatus.configured ? "#f0fdf4" : "#f8fafc",
+                        border: `1px solid ${driveStatus.configured ? "#bbf7d0" : "#e2e8f0"}`,
+                        fontSize: "12.5px",
+                        color: driveStatus.configured ? "#166534" : "#475569"
+                      }}
+                    >
+                      <span>
+                        {driveStatus.configured
+                          ? (<><ErpIcon name="cloud" /> Google Drive Auto-Save is ACTIVE — every new project &amp; uploaded file is automatically saved into a Google Drive folder (+ Cloudflare R2).</>)
+                          : (<><ErpIcon name="cloud" /> Google Drive Auto-Save is ready — direct uploads currently save to Cloudflare R2 / DB. Add GOOGLE_DRIVE_* keys in Vercel to auto-save directly into your Google Drive folder.</>)}
+                      </span>
+                    </div>
+                    <form
+                      className="project-form"
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        const formData = new FormData(event.target);
+                        const data = {
+                          projectName: formData.get("projectName"),
+                          googleDriveUrl: String(formData.get("googleDriveUrl") || "").trim(),
+                          projectDetails: formData.get("projectDetails"),
+                          projectCode: formData.get("projectCode"),
+                          usedComponents: parseList(formData.get("usedComponents")),
+                          circuitAttachments: await filesToDataUrls(event.target.circuitFiles.files),
+                          projectFiles: await filesToDataUrls(event.target.projectFiles.files),
+                          imageAttachments: []
+                        };
+                        const saved = await handleAction("POST", "/projects", withSelectedCompany(data));
+                        if (saved) {
+                          event.target.reset();
+                          setSelectedCircuitFiles([]);
+                          setSelectedProjectFiles([]);
+                          setShowCreateProjectModal(false);
+                        }
+                      }}
+                    >
+                      <div className="project-form-section">
+                        <p className="kicker">Project Name</p>
+                        <input name="projectName" placeholder="Project name" required />
+                        <p className="kicker" style={{ marginTop: "8px" }}>Extra Google Drive Link (Optional — for very large files/videos)</p>
+                        <input
+                          name="googleDriveUrl"
+                          type="url"
+                          placeholder="https://drive.google.com/drive/folders/..."
+                        />
+                        <small style={{ color: "var(--muted)", fontSize: "12px" }}>
+                          Leave blank to auto-create a Google Drive folder when Drive Auto-Save is enabled, or paste your own Drive link for huge files.
+                        </small>
+                      </div>
 
-              <div className="project-form-section">
-                <p className="kicker">Project Code</p>
-                <textarea name="projectCode" placeholder="Paste source code or firmware notes" className="project-code-area" />
-              </div>
+                      <div className="project-form-section">
+                        <p className="kicker">Project Circuit Diagram</p>
+                        <label className="upload-box">
+                          <span>Upload circuit diagram files</span>
+                          <small>Images and PDF documents</small>
+                          <input
+                            name="circuitFiles"
+                            type="file"
+                            accept="image/*,.pdf"
+                            multiple
+                            onChange={(e) => setSelectedCircuitFiles(Array.from(e.target.files || []))}
+                          />
+                        </label>
+                        {selectedCircuitFiles.length > 0 && (
+                          <div className="upload-success-indicator">
+                            <span className="success-badge">✓ Selected ({selectedCircuitFiles.length} file(s))</span>
+                            <ul className="selected-files-list">
+                              {selectedCircuitFiles.map((file, i) => (
+                                <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
 
-              <div className="project-form-section">
-                <p className="kicker">Project Details</p>
-                <textarea name="projectDetails" placeholder="Project details and explanation" className="project-details-area" />
-              </div>
+                      <div className="project-form-section">
+                        <p className="kicker">Project Code</p>
+                        <textarea name="projectCode" placeholder="Paste source code or firmware notes" className="project-code-area" />
+                      </div>
 
-              <div className="project-form-section">
-                <p className="kicker">Used Components List</p>
-                <textarea
-                  name="usedComponents"
-                  placeholder={"ESP32\nRelay Module\n16x2 LCD"}
-                  className="project-components-area"
-                />
-              </div>
+                      <div className="project-form-section">
+                        <p className="kicker">Project Details</p>
+                        <textarea name="projectDetails" placeholder="Project details and explanation" className="project-details-area" />
+                      </div>
 
-              <div className="project-form-section">
-                <p className="kicker">File Upload Area</p>
-                <label className="upload-box">
-                  <span>Upload project files</span>
-                  <small>Reports, code files, PDFs, images</small>
-                  <input
-                    name="projectFiles"
-                    type="file"
-                    multiple
-                    onChange={(e) => setSelectedProjectFiles(Array.from(e.target.files || []))}
-                  />
-                </label>
-                {selectedProjectFiles.length > 0 && (
-                  <div className="upload-success-indicator">
-                    <span className="success-badge">✓ Selected ({selectedProjectFiles.length} file(s))</span>
-                    <ul className="selected-files-list">
-                      {selectedProjectFiles.map((file, i) => (
-                        <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
-                      ))}
-                    </ul>
+                      <div className="project-form-section">
+                        <p className="kicker">Used Components List</p>
+                        <textarea
+                          name="usedComponents"
+                          placeholder={"ESP32\nRelay Module\n16x2 LCD"}
+                          className="project-components-area"
+                        />
+                      </div>
+
+                      <div className="project-form-section">
+                        <p className="kicker">File Upload Area</p>
+                        <label className="upload-box">
+                          <span>Upload project files</span>
+                          <small>Reports, code files, PDFs, images</small>
+                          <input
+                            name="projectFiles"
+                            type="file"
+                            multiple
+                            onChange={(e) => setSelectedProjectFiles(Array.from(e.target.files || []))}
+                          />
+                        </label>
+                        {selectedProjectFiles.length > 0 && (
+                          <div className="upload-success-indicator">
+                            <span className="success-badge">✓ Selected ({selectedProjectFiles.length} file(s))</span>
+                            <ul className="selected-files-list">
+                              {selectedProjectFiles.map((file, i) => (
+                                <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="erp-create-modal-footer">
+                        <button type="button" className="ghost-btn" onClick={() => setShowCreateProjectModal(false)}>
+                          Cancel
+                        </button>
+                        <button type="submit" className="erp-action-pill-btn">
+                          <ErpIcon name="folder" size={15} /> Create Project
+                        </button>
+                      </div>
+                    </form>
                   </div>
-                )}
+                </div>
               </div>
-
-              <button type="submit">Create Project</button>
-            </form>
+            ) : null}
 
             <div className="project-toolbar">
               <input
@@ -3217,7 +3276,7 @@ export default function App() {
                         rel="noopener noreferrer"
                         className="component-name-link"
                       >
-                        📁 Open Drive ↗
+                        <ErpIcon name="folder" /> Open Drive ↗
                       </a>
                     ) : (
                       <span style={{ color: "var(--muted)" }}>—</span>
@@ -3264,7 +3323,7 @@ export default function App() {
                             rel="noopener noreferrer"
                             className="component-name-link"
                           >
-                            📁 Open Drive Folder ↗
+                            <ErpIcon name="folder" /> Open Drive Folder ↗
                           </a>
                         </p>
                       </div>
@@ -3364,7 +3423,7 @@ export default function App() {
                         className="btn-secondary"
                         style={{ textDecoration: "none" }}
                       >
-                        📁 Open Google Drive Folder ↗
+                        <ErpIcon name="folder" /> Open Google Drive Folder ↗
                       </a>
                     ) : (
                       <span style={{ color: "var(--muted)", fontSize: "13px" }}>No Google Drive folder linked yet.</span>
@@ -3375,7 +3434,7 @@ export default function App() {
                         className="btn-primary"
                         onClick={() => handleAction("POST", `/projects/${selectedProject.id}/sync-drive`)}
                       >
-                        ☁️ {selectedProject.driveSyncedAt ? "Re-sync to Google Drive" : "Sync to Google Drive"}
+                        <ErpIcon name="cloud" /> {selectedProject.driveSyncedAt ? "Re-sync to Google Drive" : "Sync to Google Drive"}
                       </button>
                     ) : null}
                   </div>
@@ -3386,7 +3445,7 @@ export default function App() {
                   ) : null}
                   {selectedProject.driveSyncError ? (
                     <small style={{ display: "block", marginTop: "6px", color: "#b91c1c" }}>
-                      ⚠️ Last Drive sync error: {selectedProject.driveSyncError}
+                      <ErpIcon name="alert" /> Last Drive sync error: {selectedProject.driveSyncError}
                     </small>
                   ) : null}
                 </div>
@@ -3396,52 +3455,103 @@ export default function App() {
         ) : null}
 
         {activeSection === "notes" ? (
-          <SectionCard title="Idea Lab" kicker="Engineering notes">
-            <form
-              className="form-grid"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                const formData = new FormData(event.target);
-                const data = {
-                  title: formData.get("title"),
-                  details: formData.get("details"),
-                  ideaFiles: await filesToDataUrls(event.target.ideaFiles.files)
-                };
-                await handleAction("POST", "/notes", withSelectedCompany(data));
-                event.target.reset();
-                setSelectedIdeaFiles([]);
-              }}
-            >
-              <div className="form-group wide">
-                <label>Idea Title *</label>
-                <input name="title" placeholder="e.g. Autonomous Line Follower Kit v2" required />
-              </div>
-              <div className="form-group wide">
-                <label>Idea Details & Explanation</label>
-                <textarea name="details" placeholder="Describe the concept, hardware, or scope..." rows="3" />
-              </div>
-              <label className="upload-box wide">
-                <span>Upload idea details</span>
-                <small>Supporting documents and images</small>
-                <input
-                  name="ideaFiles"
-                  type="file"
-                  multiple
-                  onChange={(e) => setSelectedIdeaFiles(Array.from(e.target.files || []))}
-                />
-              </label>
-              {selectedIdeaFiles.length > 0 && (
-                <div className="upload-success-indicator wide" style={{ gridColumn: "1 / -1" }}>
-                  <span className="success-badge">✓ Selected ({selectedIdeaFiles.length} file(s))</span>
-                  <ul className="selected-files-list">
-                    {selectedIdeaFiles.map((file, i) => (
-                      <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
-                    ))}
-                  </ul>
+          <SectionCard
+            title="Idea Lab"
+            kicker="Engineering notes"
+            actions={
+              (isAdmin || canEditNotes || hasPerm("notes", "create")) ? (
+                <button
+                  type="button"
+                  className="erp-action-pill-btn"
+                  onClick={() => setShowCreateIdeaModal(true)}
+                >
+                  <ErpIcon name="lightbulb" size={15} /> + Create New Idea
+                </button>
+              ) : null
+            }
+          >
+            {showCreateIdeaModal ? (
+              <div
+                className="erp-create-modal-backdrop"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget) setShowCreateIdeaModal(false);
+                }}
+              >
+                <div className="erp-create-modal-card" style={{ maxWidth: "680px" }}>
+                  <div className="erp-create-modal-head">
+                    <div>
+                      <p className="kicker">Idea Lab</p>
+                      <h3><ErpIcon name="lightbulb" size={18} /> Create New Idea</h3>
+                    </div>
+                    <button
+                      type="button"
+                      className="erp-create-modal-close"
+                      aria-label="Close modal"
+                      onClick={() => setShowCreateIdeaModal(false)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="erp-create-modal-body">
+                    <form
+                      className="form-grid"
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        const formData = new FormData(event.target);
+                        const data = {
+                          title: formData.get("title"),
+                          details: formData.get("details"),
+                          ideaFiles: await filesToDataUrls(event.target.ideaFiles.files)
+                        };
+                        const saved = await handleAction("POST", "/notes", withSelectedCompany(data));
+                        if (saved) {
+                          event.target.reset();
+                          setSelectedIdeaFiles([]);
+                          setShowCreateIdeaModal(false);
+                        }
+                      }}
+                    >
+                      <div className="form-group wide">
+                        <label>Idea Title *</label>
+                        <input name="title" placeholder="e.g. Autonomous Line Follower Kit v2" required />
+                      </div>
+                      <div className="form-group wide">
+                        <label>Idea Details & Explanation</label>
+                        <textarea name="details" placeholder="Describe the concept, hardware, or scope..." rows="4" />
+                      </div>
+                      <label className="upload-box wide">
+                        <span>Upload idea details</span>
+                        <small>Supporting documents and images</small>
+                        <input
+                          name="ideaFiles"
+                          type="file"
+                          multiple
+                          onChange={(e) => setSelectedIdeaFiles(Array.from(e.target.files || []))}
+                        />
+                      </label>
+                      {selectedIdeaFiles.length > 0 && (
+                        <div className="upload-success-indicator wide" style={{ gridColumn: "1 / -1" }}>
+                          <span className="success-badge">✓ Selected ({selectedIdeaFiles.length} file(s))</span>
+                          <ul className="selected-files-list">
+                            {selectedIdeaFiles.map((file, i) => (
+                              <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      <div className="erp-create-modal-footer">
+                        <button type="button" className="ghost-btn" onClick={() => setShowCreateIdeaModal(false)}>
+                          Cancel
+                        </button>
+                        <button type="submit" className="erp-action-pill-btn">
+                          <ErpIcon name="save" size={15} /> Save Idea
+                        </button>
+                      </div>
+                    </form>
+                  </div>
                 </div>
-              )}
-              <button type="submit">Save Idea</button>
-            </form>
+              </div>
+            ) : null}
 
             <DataTable
               columns={[
@@ -3582,44 +3692,123 @@ export default function App() {
                   </button>
                 </div>
 
-                {salaries.length > 0 && (
-                  <div
-                    className="salary-metrics"
-                    style={{
-                      marginTop: "18px",
-                      padding: "12px 16px",
-                      background: "var(--surface-alt, #f8fafc)",
-                      borderRadius: "12px",
-                      border: "1px solid var(--border)",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))"
-                    }}
-                  >
-                    <div className="salary-metric">
-                      <span>Staff / Entries</span>
-                      <strong>{salaries.filter((s) => !s.isManual).length} staff ({salaries.length} rows)</strong>
-                    </div>
-                    <div className="salary-metric">
-                      <span>Total Hours Worked</span>
-                      <strong>
-                        {salaries.reduce((sum, s) => sum + Number(s.totalWorkedHours || 0), 0).toFixed(2)} hrs
-                      </strong>
-                    </div>
-                    <div className="salary-metric">
-                      <span>Total Days Worked</span>
-                      <strong>
-                        {salaries.reduce((sum, s) => sum + Number(s.daysPresent ?? s.workUnits ?? 0), 0)} days
-                      </strong>
-                    </div>
-                    <div className="salary-metric accent">
-                      <span>Total Net Payable</span>
-                      <strong>{currency(salaries.reduce((sum, s) => sum + Number(s.finalAmount || 0), 0))}</strong>
-                    </div>
-                  </div>
-                )}
+                {salaries.length > 0 ? (() => {
+                  const uniqueSalaryStaff = Array.from(
+                    new Map(
+                      salaries.map((s) => [String(s.staffId), { id: String(s.staffId), name: s.staffName, company: s.companyName }])
+                    ).values()
+                  );
+                  const searchQuery = salarySearch.trim().toLowerCase();
+                  const filteredSalaries = salaries.filter((s) => {
+                    if (salaryStaffFilter !== "all" && String(s.staffId) !== String(salaryStaffFilter)) return false;
+                    if (salaryStatusFilter !== "all" && String(s.status || "").toLowerCase() !== salaryStatusFilter) return false;
+                    if (searchQuery) {
+                      const hay = `${s.staffName || ""} ${s.companyName || ""} ${s.status || ""} ${s.reason || ""}`.toLowerCase();
+                      if (!hay.includes(searchQuery)) return false;
+                    }
+                    return true;
+                  });
+                  const hasActiveFilter = Boolean(searchQuery || salaryStaffFilter !== "all" || salaryStatusFilter !== "all");
 
-                <div className="salary-card-grid" style={{ marginTop: "24px" }}>
-                  {salaries.length ? (
-                    salaries.map((salary) => {
+                  return (
+                    <>
+                      <div
+                        className="salary-controls"
+                        style={{
+                          marginTop: "14px",
+                          padding: "12px 14px",
+                          background: "#ffffff",
+                          borderRadius: "12px",
+                          border: "1px solid var(--border)",
+                          flexWrap: "wrap",
+                          gap: "10px",
+                          alignItems: "flex-end"
+                        }}
+                      >
+                        <div className="input-group" style={{ flex: "1 1 220px", minWidth: "200px" }}>
+                          <label>Search Staff</label>
+                          <input
+                            type="search"
+                            value={salarySearch}
+                            onChange={(e) => setSalarySearch(e.target.value)}
+                            placeholder="Type staff name to find quickly..."
+                          />
+                        </div>
+                        <div className="input-group" style={{ minWidth: "200px" }}>
+                          <label>Quick Select Staff</label>
+                          <select value={salaryStaffFilter} onChange={(e) => setSalaryStaffFilter(e.target.value)}>
+                            <option value="all">All Staff ({uniqueSalaryStaff.length})</option>
+                            {uniqueSalaryStaff.map((st) => (
+                              <option key={st.id} value={st.id}>
+                                {st.name}{st.company ? ` — ${st.company}` : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="input-group" style={{ minWidth: "150px" }}>
+                          <label>Payment Status</label>
+                          <select value={salaryStatusFilter} onChange={(e) => setSalaryStatusFilter(e.target.value)}>
+                            <option value="all">All Statuses</option>
+                            <option value="pending">Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="paid">Paid</option>
+                          </select>
+                        </div>
+                        {hasActiveFilter && (
+                          <button
+                            type="button"
+                            className="ghost-btn"
+                            style={{ minHeight: "40px", padding: "0 14px" }}
+                            onClick={() => {
+                              setSalarySearch("");
+                              setSalaryStaffFilter("all");
+                              setSalaryStatusFilter("all");
+                            }}
+                          >
+                            ✕ Clear Filter
+                          </button>
+                        )}
+                      </div>
+
+                      <div
+                        className="salary-metrics"
+                        style={{
+                          marginTop: "14px",
+                          padding: "12px 16px",
+                          background: "var(--surface-alt, #f8fafc)",
+                          borderRadius: "12px",
+                          border: "1px solid var(--border)",
+                          gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))"
+                        }}
+                      >
+                        <div className="salary-metric">
+                          <span>{hasActiveFilter ? "Matching Staff" : "Staff / Entries"}</span>
+                          <strong>
+                            {filteredSalaries.filter((s) => !s.isManual).length} staff ({filteredSalaries.length}
+                            {hasActiveFilter ? ` of ${salaries.length}` : ""} rows)
+                          </strong>
+                        </div>
+                        <div className="salary-metric">
+                          <span>Total Hours Worked</span>
+                          <strong>
+                            {filteredSalaries.reduce((sum, s) => sum + Number(s.totalWorkedHours || 0), 0).toFixed(2)} hrs
+                          </strong>
+                        </div>
+                        <div className="salary-metric">
+                          <span>Total Days Worked</span>
+                          <strong>
+                            {filteredSalaries.reduce((sum, s) => sum + Number(s.daysPresent ?? s.workUnits ?? 0), 0)} days
+                          </strong>
+                        </div>
+                        <div className="salary-metric accent">
+                          <span>Total Net Payable</span>
+                          <strong>{currency(filteredSalaries.reduce((sum, s) => sum + Number(s.finalAmount || 0), 0))}</strong>
+                        </div>
+                      </div>
+
+                      <div className="salary-card-grid" style={{ marginTop: "24px" }}>
+                        {filteredSalaries.length ? (
+                          filteredSalaries.map((salary) => {
                       const isHourMode = salary.payBasis === "hours";
                       const canApproveOrPay = isAdmin || isAccountant || hasPerm("salary", "approve");
                       return (
@@ -3738,9 +3927,16 @@ export default function App() {
                       );
                     })
                   ) : (
-                    <div className="task-empty">No salary records found for this period. Select Month/Year & Mode and click Sync / Calculate Salaries.</div>
+                    <div className="task-empty">No staff salary records match your search or filter. Click Clear Filter to see all staff.</div>
                   )}
-                </div>
+                      </div>
+                    </>
+                  );
+                })() : (
+                  <div className="salary-card-grid" style={{ marginTop: "24px" }}>
+                    <div className="task-empty">No salary records found for this period. Select Month/Year & Mode and click Sync / Calculate Salaries.</div>
+                  </div>
+                )}
               </SectionCard>
             ) : null}
 
@@ -3915,93 +4111,142 @@ export default function App() {
               </SectionCard>
             ) : null}
 
-            <SectionCard title="Team Control" kicker="Staff management">
-              {isAdmin ? (
-                <form
-                  className="form-grid"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const data = Object.fromEntries(new FormData(event.target));
-                    handleAction("POST", "/team", withSelectedCompany(data));
-                    event.target.reset();
+            <SectionCard
+              title="Team Control"
+              kicker="Staff management"
+              actions={
+                isAdmin ? (
+                  <button
+                    type="button"
+                    className="erp-action-pill-btn"
+                    onClick={() => setShowAddStaffModal(true)}
+                  >
+                    <ErpIcon name="users" size={15} /> + Add Staff
+                  </button>
+                ) : null
+              }
+            >
+              {!isAdmin ? (
+                <div className="task-empty" style={{ marginBottom: "14px" }}>Team details are view-only for employee accounts.</div>
+              ) : null}
+
+              {isAdmin && showAddStaffModal ? (
+                <div
+                  className="erp-create-modal-backdrop"
+                  onMouseDown={(e) => {
+                    if (e.target === e.currentTarget) setShowAddStaffModal(false);
                   }}
                 >
-                  <div className="form-group">
-                    <label>Full Name *</label>
-                    <input name="fullName" placeholder="Employee full name" required />
-                  </div>
-                  <div className="form-group">
-                    <label>Email *</label>
-                    <input name="email" type="email" placeholder="name@company.com" required />
-                  </div>
-                  <div className="form-group">
-                    <label>Phone Number *</label>
-                    <input name="phone" type="tel" placeholder="+91 98765 43210" required />
-                  </div>
-                  <div className="form-group">
-                    <label>Login Password *</label>
-                    <input name="password" type="password" placeholder="Min 8 characters" required />
-                  </div>
-                  <div className="form-group">
-                    <label>System Role</label>
-                    <select name="role" defaultValue="technician">
-                      {teamRoleOptions.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Staff Category</label>
-                    <select name="staffCategory" defaultValue="Trainer">
-                      {employeeCategoryOptions.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Extra Company Access</label>
-                    <select name="secondaryCompanyId" defaultValue="">
-                      <option value="">No extra company access</option>
-                      {companies.map((company) => (
-                        <option key={company.id} value={company.id}>{company.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  {isAdmin ? (
-                    <div className="form-group">
-                      <label>Primary Company *</label>
-                      <select name="companyId" required defaultValue="">
-                        <option value="" disabled>Select company</option>
-                        {companies.map((company) => (
-                          <option key={company.id} value={company.id}>{company.name}</option>
-                        ))}
-                      </select>
+                  <div className="erp-create-modal-card">
+                    <div className="erp-create-modal-head">
+                      <div>
+                        <p className="kicker">Staff Management</p>
+                        <h3><ErpIcon name="users" size={18} /> Add New Staff Member</h3>
+                      </div>
+                      <button
+                        type="button"
+                        className="erp-create-modal-close"
+                        aria-label="Close modal"
+                        onClick={() => setShowAddStaffModal(false)}
+                      >
+                        ✕
+                      </button>
                     </div>
-                  ) : null}
-                  <div className="form-group">
-                    <label>Per Day Wage (₹) *</label>
-                    <input name="dailyWage" type="number" placeholder="Daily wage amount" required />
+                    <div className="erp-create-modal-body">
+                      <form
+                        className="form-grid"
+                        onSubmit={async (event) => {
+                          event.preventDefault();
+                          const data = Object.fromEntries(new FormData(event.target));
+                          const saved = await handleAction("POST", "/team", withSelectedCompany(data));
+                          if (saved) {
+                            event.target.reset();
+                            setShowAddStaffModal(false);
+                          }
+                        }}
+                      >
+                        <div className="form-group">
+                          <label>Full Name *</label>
+                          <input name="fullName" placeholder="Employee full name" required />
+                        </div>
+                        <div className="form-group">
+                          <label>Email *</label>
+                          <input name="email" type="email" placeholder="name@company.com" required />
+                        </div>
+                        <div className="form-group">
+                          <label>Phone Number *</label>
+                          <input name="phone" type="tel" placeholder="+91 98765 43210" required />
+                        </div>
+                        <div className="form-group">
+                          <label>Login Password *</label>
+                          <input name="password" type="password" placeholder="Min 8 characters" required />
+                        </div>
+                        <div className="form-group">
+                          <label>System Role</label>
+                          <select name="role" defaultValue="technician">
+                            {teamRoleOptions.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-group">
+                          <label>Staff Category</label>
+                          <select name="staffCategory" defaultValue="Trainer">
+                            {employeeCategoryOptions.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-group">
+                          <label>Extra Company Access</label>
+                          <select name="secondaryCompanyId" defaultValue="">
+                            <option value="">No extra company access</option>
+                            {companies.map((company) => (
+                              <option key={company.id} value={company.id}>{company.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-group">
+                          <label>Primary Company *</label>
+                          <select name="companyId" required defaultValue={selectedCompany !== "all" ? selectedCompany : ""}>
+                            <option value="" disabled>Select company</option>
+                            {companies.map((company) => (
+                              <option key={company.id} value={company.id}>{company.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-group">
+                          <label>Per Day Wage (₹) *</label>
+                          <input name="dailyWage" type="number" placeholder="Daily wage amount" required />
+                        </div>
+                        <div className="form-group">
+                          <label>Hourly Rate (₹/hr — optional)</label>
+                          <input name="hourlyRate" type="number" placeholder="Auto: Daily Wage ÷ 8 if blank" />
+                        </div>
+                        <div className="form-group">
+                          <label>Task Assign Access (Admin Permission)</label>
+                          <select name="canAssignTasks" defaultValue="false">
+                            <option value="false">No (Standard Staff)</option>
+                            <option value="true">Yes (Can Assign Tasks)</option>
+                          </select>
+                        </div>
+                        <div className="erp-create-modal-footer">
+                          <button type="button" className="ghost-btn" onClick={() => setShowAddStaffModal(false)}>
+                            Cancel
+                          </button>
+                          <button type="submit" className="erp-action-pill-btn">
+                            <ErpIcon name="users" size={15} /> Add Staff
+                          </button>
+                        </div>
+                      </form>
+                    </div>
                   </div>
-                  <div className="form-group">
-                    <label>Hourly Rate (₹/hr — optional)</label>
-                    <input name="hourlyRate" type="number" placeholder="Auto: Daily Wage ÷ 8 if blank" />
-                  </div>
-                  <div className="form-group">
-                    <label>Task Assign Access (Admin Permission)</label>
-                    <select name="canAssignTasks" defaultValue="false">
-                      <option value="false">No (Standard Staff)</option>
-                      <option value="true">Yes (Can Assign Tasks)</option>
-                    </select>
-                  </div>
-                  <button type="submit">Add Staff</button>
-                </form>
-              ) : (
-                <div className="task-empty">Team details are view-only for employee accounts.</div>
-              )}
+                </div>
+              ) : null}
 
               <DataTable
                 columns={[
@@ -4229,7 +4474,7 @@ export default function App() {
                       editable: false,
                       render: (row) => (
                         <span className={row.source === "rfid" ? "inv-badge badge-ok" : "loan-alert-pill muted"}>
-                          {row.source === "rfid" ? "📡 RFID" : "🖱️ Manual"}
+                          {row.source === "rfid" ? (<><ErpIcon name="radio" /> RFID</>) : (<><ErpIcon name="mousePointer" /> Manual</>)}
                         </span>
                       )
                     },
@@ -4239,7 +4484,7 @@ export default function App() {
                       editable: false,
                       render: (row) =>
                         row.missingCheckout ? (
-                          <span className="loan-status-badge overdue">⚠️ Missing Checkout</span>
+                          <span className="loan-status-badge overdue"><ErpIcon name="alert" /> Missing Checkout</span>
                         ) : (
                           row.dayApprovalStatus || "Pending"
                         )

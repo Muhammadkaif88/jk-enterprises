@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useEffect, useState } from "react";
 import { API_URL, authFetch } from "./authFetch.js";
 
@@ -103,7 +104,7 @@ export default function MonthlyAttendanceSummary({
         <div>
           <span className="inventory-kicker">Monthly Work & Attendance Tracker</span>
           <h3 style={{ margin: "2px 0 0", fontSize: "17px", fontWeight: 700 }}>
-            📊 {MONTH_NAMES[month - 1]} {year} — {canManagePeople ? "Team Summary" : "My Attendance Summary"}
+            <ErpIcon name="chart" /> {MONTH_NAMES[month - 1]} {year} — {canManagePeople ? "Team Summary" : "My Attendance Summary"}
           </h3>
         </div>
 
@@ -123,7 +124,7 @@ export default function MonthlyAttendanceSummary({
             ))}
           </select>
           <button type="button" className="btn-secondary" onClick={handleExportCsv} disabled={!staffRows.length}>
-            📤 Export Monthly CSV
+            <ErpIcon name="upload" /> Export Monthly CSV
           </button>
         </div>
       </div>

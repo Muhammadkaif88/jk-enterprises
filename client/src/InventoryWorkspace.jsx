@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { API_URL, authFetch } from "./authFetch.js";
 
@@ -448,7 +449,7 @@ export default function InventoryWorkspace({
             onClick={() => setSelectedDetailsItem(row)}
             title="View Component Details & History"
           >
-            👁️ Details
+            <ErpIcon name="eye" /> Details
           </button>
         </div>
       )
@@ -484,14 +485,14 @@ export default function InventoryWorkspace({
               className={`tab-pill-btn ${activeTab === "ledger" ? "active" : ""}`}
               onClick={() => setActiveTab("ledger")}
             >
-              📋 Master Ledger
+              <ErpIcon name="clipboard" /> Master Ledger
             </button>
             <button
               type="button"
               className={`tab-pill-btn ${activeTab === "history" ? "active" : ""}`}
               onClick={() => setActiveTab("history")}
             >
-              📜 Stock History ({stockLogs.length})
+              <ErpIcon name="history" /> Stock History ({stockLogs.length})
             </button>
           </div>
 
@@ -503,7 +504,7 @@ export default function InventoryWorkspace({
               setActiveTab("ledger");
             }}
           >
-            ⚠️ Low Stock Radar ({metrics.lowStockCount})
+            <ErpIcon name="alert" /> Low Stock Radar ({metrics.lowStockCount})
           </button>
           {(search || categoryFilter !== "all" || statusFilter !== "all" || quickRadarOnly) ? (
             <button
@@ -566,7 +567,7 @@ export default function InventoryWorkspace({
           {/* 3. Toolbar: Search & Filters */}
           <div className="inventory-toolbar-card">
             <div className="inventory-search-wrap">
-              <span className="search-icon">🔍</span>
+              <span className="search-icon"><ErpIcon name="search" /></span>
               <input
                 type="text"
                 className="inventory-search-input"
@@ -645,7 +646,7 @@ export default function InventoryWorkspace({
                   })
                 ) : (
                   <div className="radar-empty-state">
-                    <span>✅</span>
+                    <span><ErpIcon name="checkCircle" /></span>
                     <p>All stock levels are optimal. No low stock alerts.</p>
                   </div>
                 )}
@@ -714,7 +715,7 @@ export default function InventoryWorkspace({
               {stockLogs.map((log) => (
                 <div key={log.id} className="stock-timeline-item">
                   <div className={`timeline-badge-icon ${log.changeType}`}>
-                    {log.changeType === "in" ? "➕" : log.changeType === "out" ? "➖" : "📝"}
+                    {log.changeType === "in" ? "➕" : log.changeType === "out" ? "➖" : <ErpIcon name="edit" />}
                   </div>
                   <div className="timeline-content">
                     <div className="timeline-top-row">
@@ -733,7 +734,7 @@ export default function InventoryWorkspace({
             </div>
           ) : (
             <div className="radar-empty-state">
-              <span>📜</span>
+              <span><ErpIcon name="history" /></span>
               <p>No stock movement history recorded yet. Perform a <strong>Stock In</strong> or <strong>Stock Out</strong> action to log movement timeline entries.</p>
             </div>
           )}
@@ -779,10 +780,10 @@ export default function InventoryWorkspace({
               }}
             >
               <div className="drawer-scroll-content">
-                {/* 📦 Basic Information */}
+                {/* <ErpIcon name="package" /> Basic Information */}
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">📦</span>
+                    <span className="section-icon"><ErpIcon name="package" /></span>
                     <h3>Basic Information</h3>
                   </div>
                   <div className="form-group-grid">
@@ -814,12 +815,12 @@ export default function InventoryWorkspace({
                   </div>
                 </div>
 
-                {/* 📊 Inventory & 💰 Pricing (Side-by-side cards) */}
+                {/* <ErpIcon name="chart" /> Inventory & <ErpIcon name="wallet" /> Pricing (Side-by-side cards) */}
                 <div className="drawer-two-card-row">
-                  {/* 📊 Inventory */}
+                  {/* <ErpIcon name="chart" /> Inventory */}
                   <div className="drawer-card-section">
                     <div className="drawer-card-header">
-                      <span className="section-icon">📊</span>
+                      <span className="section-icon"><ErpIcon name="chart" /></span>
                       <h3>Inventory</h3>
                     </div>
                     <div className="form-group-grid single-col">
@@ -835,10 +836,10 @@ export default function InventoryWorkspace({
                     </div>
                   </div>
 
-                  {/* 💰 Pricing */}
+                  {/* <ErpIcon name="wallet" /> Pricing */}
                   <div className="drawer-card-section">
                     <div className="drawer-card-header">
-                      <span className="section-icon">💰</span>
+                      <span className="section-icon"><ErpIcon name="wallet" /></span>
                       <h3>Pricing</h3>
                     </div>
                     <div className="form-group-grid single-col">
@@ -850,10 +851,10 @@ export default function InventoryWorkspace({
                   </div>
                 </div>
 
-                {/* 🏢 Supplier */}
+                {/* <ErpIcon name="building" /> Supplier */}
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">🏢</span>
+                    <span className="section-icon"><ErpIcon name="building" /></span>
                     <h3>Supplier (Optional)</h3>
                   </div>
                   <div className="form-group-grid">
@@ -886,10 +887,10 @@ export default function InventoryWorkspace({
                   </div>
                 </div>
 
-                {/* 📝 Notes */}
+                {/* <ErpIcon name="edit" /> Notes */}
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">📝</span>
+                    <span className="section-icon"><ErpIcon name="edit" /></span>
                     <h3>Notes (Optional)</h3>
                   </div>
                   <div className="form-group full-width">
@@ -988,7 +989,7 @@ export default function InventoryWorkspace({
               {/* Specifications Card */}
               <div className="drawer-card-section">
                 <div className="drawer-card-header">
-                  <span className="section-icon">📦</span>
+                  <span className="section-icon"><ErpIcon name="package" /></span>
                   <h3>Component Specifications</h3>
                 </div>
                 <div className="details-info-grid">
@@ -1002,7 +1003,7 @@ export default function InventoryWorkspace({
               {/* Pricing & Asset Valuation Card */}
               <div className="drawer-card-section">
                 <div className="drawer-card-header">
-                  <span className="section-icon">💰</span>
+                  <span className="section-icon"><ErpIcon name="wallet" /></span>
                   <h3>Pricing & Asset Valuation</h3>
                 </div>
                 <div className="details-info-grid">
@@ -1014,7 +1015,7 @@ export default function InventoryWorkspace({
               {/* Supplier Card */}
               <div className="drawer-card-section">
                 <div className="drawer-card-header">
-                  <span className="section-icon">🏢</span>
+                  <span className="section-icon"><ErpIcon name="building" /></span>
                   <h3>Supplier Details</h3>
                 </div>
                 <div className="details-info-grid">
@@ -1026,7 +1027,7 @@ export default function InventoryWorkspace({
               {selectedDetailsItem.notes ? (
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">📝</span>
+                    <span className="section-icon"><ErpIcon name="edit" /></span>
                     <h3>Internal Remarks & Storage Notes</h3>
                   </div>
                   <p className="details-notes-text">{selectedDetailsItem.notes}</p>
@@ -1036,7 +1037,7 @@ export default function InventoryWorkspace({
               {/* Component Movement History */}
               <div className="drawer-card-section">
                 <div className="drawer-card-header">
-                  <span className="section-icon">📜</span>
+                  <span className="section-icon"><ErpIcon name="history" /></span>
                   <h3>Item Movement History</h3>
                 </div>
 
@@ -1047,7 +1048,7 @@ export default function InventoryWorkspace({
                       .map((log) => (
                         <div key={log.id} className="stock-timeline-item">
                           <div className={`timeline-badge-icon ${log.changeType}`}>
-                            {log.changeType === "in" ? "➕" : log.changeType === "out" ? "➖" : "📝"}
+                            {log.changeType === "in" ? "➕" : log.changeType === "out" ? "➖" : <ErpIcon name="edit" />}
                           </div>
                           <div className="timeline-content">
                             <div className="timeline-top-row">
@@ -1154,7 +1155,7 @@ export default function InventoryWorkspace({
             <div className="category-dialog-header">
               <div className="category-dialog-title-group">
                 <span className="category-dialog-kicker">Inventory Management</span>
-                <h2 className="category-dialog-title">📂 New Category</h2>
+                <h2 className="category-dialog-title"><ErpIcon name="folder" /> New Category</h2>
                 <p className="category-dialog-sub">Create a category for organizing inventory components.</p>
               </div>
               <button
@@ -1180,7 +1181,7 @@ export default function InventoryWorkspace({
                   className={isDuplicateCategory ? "input-error" : ""}
                 />
                 {isDuplicateCategory ? (
-                  <p className="field-warning-text">⚠️ This category already exists.</p>
+                  <p className="field-warning-text"><ErpIcon name="alert" /> This category already exists.</p>
                 ) : null}
               </div>
 

@@ -1,3 +1,4 @@
+import ErpIcon from "../ErpIcon";
 import React from "react";
 
 export function Input({
@@ -55,7 +56,7 @@ export function SearchInput({
 }) {
   return (
     <div className={`inventory-search-wrap ${className}`}>
-      <span className="search-icon">🔍</span>
+      <span className="search-icon"><ErpIcon name="search" /></span>
       <input
         type="text"
         className="inventory-search-input"
