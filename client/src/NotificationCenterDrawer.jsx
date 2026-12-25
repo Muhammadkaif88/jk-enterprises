@@ -1,8 +1,6 @@
 import { useMemo, useState } from "react";
 import { computeFinancialAndPaymentAlerts, computeTaskAlerts } from "./notificationHelpers";
 
-export { computeFinancialAndPaymentAlerts, computeTaskAlerts };
-
 export default function NotificationCenterDrawer({
   isOpen,
   onClose,

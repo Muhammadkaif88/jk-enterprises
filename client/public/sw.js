@@ -1,4 +1,4 @@
-const CACHE_NAME = "jk-erms-v1";
+const CACHE_NAME = "jk-erms-v2";
 const STATIC_ASSETS = [
   "/",
   "/index.html",
@@ -38,8 +38,13 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
 
-  // Bypass caching for API requests and hot module reloading (HMR) / Dev server socket connections
-  if (url.pathname.startsWith("/api") || url.hostname === "localhost" && url.pathname.includes("@vite")) {
+  // Bypass caching for API requests and Vite dev/HMR modules
+  if (
+    url.pathname.startsWith("/api") ||
+    url.pathname.startsWith("/src/") ||
+    url.pathname.startsWith("/@") ||
+    url.pathname.startsWith("/node_modules/")
+  ) {
     return;
   }
 
