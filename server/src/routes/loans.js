@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { assertRecordInScope, getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 import { recordAudit } from "../services/auditLog.js";
@@ -13,20 +13,6 @@ import {
 } from "../services/loanCalculations.js";
 
 export const loansRouter = Router();
-
-const CAPITAL_READ_ROLES = new Set(["admin", "manager", "account-staff", "investor"]);
-
-function requireCapitalRead(req, res, next) {
-  return authorize("investor")(req, res, () => {
-    const isAccountant = req.user?.staffCategory === "Accountant";
-    if (!CAPITAL_READ_ROLES.has(req.userRole) && !isAccountant) {
-      return res.status(403).json({
-        message: `Role '${req.userRole}' cannot access Capital & Loans.`
-      });
-    }
-    return next();
-  });
-}
 
 function userCanAccessCompany(user, companyId) {
   if (!companyId) return false;
@@ -44,7 +30,7 @@ function hydrateLoan(loan) {
 }
 
 // GET /api/loans -> scoped loans + repayments + Capital & Loans summary KPIs
-loansRouter.get("/", requireCapitalRead, (req, res) => {
+loansRouter.get("/", requirePermission("investment", "view"), (req, res) => {
   const db = readDb();
   const companyId = getRequestedCompanyId(req);
   const fundingFilter = String(req.query.fundingType || "").trim();
@@ -77,7 +63,7 @@ loansRouter.get("/", requireCapitalRead, (req, res) => {
 });
 
 // GET /api/loans/alerts -> urgent EMI & payment-ending alerts
-loansRouter.get("/alerts", requireCapitalRead, (req, res) => {
+loansRouter.get("/alerts", requirePermission("investment", "view"), (req, res) => {
   const db = readDb();
   const companyId = getRequestedCompanyId(req);
   const scopedLoans = scopeRecords((db.loans || []).filter((entry) => !entry.isDeleted), companyId).map(hydrateLoan);
@@ -90,7 +76,7 @@ loansRouter.get("/alerts", requireCapitalRead, (req, res) => {
 });
 
 // PUT /api/loans/alert-settings -> configure default EMI & payment-ending notification setup
-loansRouter.put("/alert-settings", authorize("manager"), (req, res) => {
+loansRouter.put("/alert-settings", requirePermission("investment", "edit"), (req, res) => {
   const db = readDb();
   if (!db.systemSettings) db.systemSettings = {};
   const prevSettings = normalizeLoanAlertSettings(db.systemSettings.loanAlerts || {});
@@ -121,7 +107,7 @@ loansRouter.put("/alert-settings", authorize("manager"), (req, res) => {
 });
 
 // GET /api/loans/:id/repayments -> repayment history for a single loan
-loansRouter.get("/:id/repayments", requireCapitalRead, (req, res) => {
+loansRouter.get("/:id/repayments", requirePermission("investment", "view"), (req, res) => {
   const db = readDb();
   const scopedCompanyId = getRequestedCompanyId(req);
   const loan = (db.loans || []).find((entry) => entry.id === Number(req.params.id) && !entry.isDeleted);
@@ -137,7 +123,7 @@ loansRouter.get("/:id/repayments", requireCapitalRead, (req, res) => {
 });
 
 // POST /api/loans -> add Bank Loan / Personal Hand Loan (Kadam) / Credit Line
-loansRouter.post("/", authorize("manager"), (req, res) => {
+loansRouter.post("/", requirePermission("investment", "create"), (req, res) => {
   const db = readDb();
   if (!Array.isArray(db.loans)) db.loans = [];
   if (!Array.isArray(db.finance)) db.finance = [];
@@ -281,7 +267,7 @@ loansRouter.post("/", authorize("manager"), (req, res) => {
 });
 
 // PUT /api/loans/:id -> update loan metadata/terms
-loansRouter.put("/:id", authorize("manager"), (req, res) => {
+loansRouter.put("/:id", requirePermission("investment", "edit"), (req, res) => {
   const db = readDb();
   const scopedCompanyId = getRequestedCompanyId(req);
   const loan = (db.loans || []).find((entry) => entry.id === Number(req.params.id) && !entry.isDeleted);
@@ -383,7 +369,7 @@ loansRouter.put("/:id", authorize("manager"), (req, res) => {
 });
 
 // DELETE /api/loans/:id -> soft-delete loan into Recycle Bin
-loansRouter.delete("/:id", authorize("manager"), (req, res) => {
+loansRouter.delete("/:id", requirePermission("investment", "delete"), (req, res) => {
   const db = readDb();
   const scopedCompanyId = getRequestedCompanyId(req);
   const loan = (db.loans || []).find((entry) => entry.id === Number(req.params.id) && !entry.isDeleted);
@@ -412,7 +398,7 @@ loansRouter.delete("/:id", authorize("manager"), (req, res) => {
 });
 
 // POST /api/loans/:id/repay -> record principal + interest repayment & sync cash flow/P&L
-loansRouter.post("/:id/repay", authorize("manager"), (req, res) => {
+loansRouter.post("/:id/repay", requirePermission("investment", "create"), (req, res) => {
   const db = readDb();
   if (!Array.isArray(db.loanRepayments)) db.loanRepayments = [];
   if (!Array.isArray(db.finance)) db.finance = [];

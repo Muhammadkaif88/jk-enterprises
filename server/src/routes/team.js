@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { authorize, requireAuthenticated, requirePermission } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 import { syncAttendanceStatuses } from "../services/attendanceStatus.js";
@@ -31,7 +31,7 @@ function buildUserAccount(member, password) {
   };
 }
 
-teamRouter.get("/", authorize("technician"), (req, res) => {
+teamRouter.get("/", requireAuthenticated, (req, res) => {
   const db = readDb();
   syncAttendanceStatuses(db);
   const activeStaff = db.staff.filter((entry) => entry.isDeleted !== true);
@@ -93,7 +93,7 @@ teamRouter.post("/", authorize("admin"), (req, res) => {
   res.status(201).json(member);
 });
 
-teamRouter.put("/:id", authorize("manager"), (req, res) => {
+teamRouter.put("/:id", requirePermission("team", "edit"), (req, res) => {
   const db = readDb();
   const member = db.staff.find((entry) => entry.id === Number(req.params.id));
   const secondaryCompany = req.body.secondaryCompanyId ? resolveCompany(db, req.body.secondaryCompanyId) : null;

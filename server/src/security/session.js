@@ -43,7 +43,7 @@ function sign(encodedPayload) {
 
 export function signSession(user, nowMs = Date.now(), ttlSeconds = SESSION_TTL_SECONDS) {
   const iat = Math.floor(nowMs / 1000);
-  const payload = b64url(JSON.stringify({ v: 1, uid: user.id, iat, exp: iat + ttlSeconds }));
+  const payload = b64url(JSON.stringify({ v: 1, uid: user.id, iat, iatMs: nowMs, exp: iat + ttlSeconds }));
   return `${payload}.${sign(payload)}`;
 }
 

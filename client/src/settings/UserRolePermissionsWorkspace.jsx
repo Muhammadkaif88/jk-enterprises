@@ -56,7 +56,9 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
         if (!selectedUserId && (uJson.users || []).length) {
           const first = uJson.users[0];
           setSelectedUserId(first.id);
-          setEditRoleIds(first.roleIds || []);
+          setEditRoleIds(
+            first.hasExplicitRoles ? (first.roleIds || []) : (first.effectiveRoleIds || first.roleIds || [])
+          );
           setEditOverrides(first.overrides || []);
         }
       }
@@ -97,7 +99,9 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
 
   const handleSelectUser = (user) => {
     setSelectedUserId(user.id);
-    setEditRoleIds(user.roleIds || []);
+    setEditRoleIds(
+      user.hasExplicitRoles ? (user.roleIds || []) : (user.effectiveRoleIds || user.roleIds || [])
+    );
     setEditOverrides(user.overrides || []);
     setNotice("");
     setErrorMsg("");
@@ -136,9 +140,18 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
       if (!res.ok) throw new Error(data.message || "Failed to save user permissions.");
       setUsersData((prev) =>
         prev.map((u) =>
-          u.id === selectedUser.id ? { ...u, roleIds: data.roleIds, overrides: data.overrides } : u
+          u.id === selectedUser.id
+            ? {
+                ...u,
+                hasExplicitRoles: true,
+                roleIds: data.roleIds,
+                effectiveRoleIds: data.roleIds,
+                overrides: data.overrides
+              }
+            : u
         )
       );
+      window.dispatchEvent(new CustomEvent("erms:rbac-updated"));
       setNotice(`Saved roles & permission overrides for ${selectedUser.email}.`);
     } catch (err) {
       setErrorMsg(err.message);
@@ -225,6 +238,7 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Failed to save matrix.");
       setNotice(`Saved ${grants.length} permissions for role "${selectedRole.name}".`);
+      window.dispatchEvent(new CustomEvent("erms:rbac-updated"));
     } catch (err) {
       setErrorMsg(err.message);
     }
@@ -249,6 +263,7 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
         return [...rest, data];
       });
       setNotice(`Module "${moduleKey}" is now ${nextEnabled ? "Enabled" : "Disabled"} for selected company.`);
+      window.dispatchEvent(new CustomEvent("erms:rbac-updated"));
     } catch (err) {
       setErrorMsg(err.message);
     }
@@ -349,7 +364,21 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
                 </div>
 
                 <div style={{ marginTop: "12px" }}>
-                  <span className="drive-meta-label">Assigned Roles</span>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <span className="drive-meta-label">
+                      Assigned Roles ({selectedUser.hasExplicitRoles ? "Custom Admin Assignment" : "Default Role Active"})
+                    </span>
+                    {!selectedUser.isSuperAdmin ? (
+                      <button
+                        type="button"
+                        className="filter-btn"
+                        style={{ padding: "4px 10px", fontSize: "12px" }}
+                        onClick={() => setEditRoleIds([])}
+                      >
+                        🚫 Clear All Roles (Zero Access)
+                      </button>
+                    ) : null}
+                  </div>
                   <div className="rbac-chip-grid">
                     {roles.map((r) => {
                       const checked = editRoleIds.includes(r.id);

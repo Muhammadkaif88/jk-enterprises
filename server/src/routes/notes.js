@@ -1,17 +1,17 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 
 export const notesRouter = Router();
 
-notesRouter.get("/", authorize("technician"), (req, res) => {
+notesRouter.get("/", requirePermission("notes", "view"), (req, res) => {
   const db = readDb();
   const active = db.notes.filter((entry) => !entry.isDeleted);
   res.json(scopeRecords(active, getRequestedCompanyId(req)));
 });
 
-notesRouter.post("/", authorize("technician"), (req, res) => {
+notesRouter.post("/", requirePermission("notes", "create"), (req, res) => {
   const db = readDb();
   const company = resolveCompany(db, req.body.companyId);
   if (!company) {
@@ -32,7 +32,7 @@ notesRouter.post("/", authorize("technician"), (req, res) => {
   res.status(201).json(note);
 });
 
-notesRouter.put("/:id", authorize("technician"), (req, res) => {
+notesRouter.put("/:id", requirePermission("notes", "edit"), (req, res) => {
   const db = readDb();
   const note = db.notes.find((entry) => entry.id === Number(req.params.id));
   if (!note) {
@@ -48,7 +48,7 @@ notesRouter.put("/:id", authorize("technician"), (req, res) => {
   res.json(note);
 });
 
-notesRouter.delete("/:id", authorize("technician"), (req, res) => {
+notesRouter.delete("/:id", requirePermission("notes", "delete"), (req, res) => {
   const db = readDb();
   const id = Number(req.params.id);
   const note = db.notes.find((entry) => entry.id === id);

@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
+import { can } from "../security/permissions.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 
@@ -37,8 +38,19 @@ function resolveRequestStaff(db, req) {
 }
 
 function hasTaskAssignPermission(db, req) {
-  if (req.userRole === "admin" || req.userRole === "manager") {
+  if (req.user?.role === "admin" || req.user?.isSuperAdmin === true) {
     return true;
+  }
+  const createCheck = can(db, req.user, "tasks", "create", { companyId: req.user?.companyId });
+  const assignCheck = can(db, req.user, "tasks", "assign", { companyId: req.user?.companyId });
+  if (createCheck.reason === "user_deny_override" || assignCheck.reason === "user_deny_override") {
+    return false;
+  }
+  if (createCheck.allowed || assignCheck.allowed) {
+    return true;
+  }
+  if (req.user?.hasExplicitRoles === true) {
+    return false;
   }
   if (req.user?.canAssignTasks === true) {
     return true;
@@ -77,13 +89,13 @@ function normalizeChecklistInput(raw) {
 
 export const tasksRouter = Router();
 
-tasksRouter.get("/", authorize("technician"), (req, res) => {
+tasksRouter.get("/", requirePermission("tasks", "view"), (req, res) => {
   const db = readDb();
   const active = db.tasks.filter((entry) => !entry.isDeleted);
   res.json(scopeRecords(active, getRequestedCompanyId(req)));
 });
 
-tasksRouter.post("/", authorize("technician"), (req, res) => {
+tasksRouter.post("/", requirePermission("tasks", "view"), (req, res) => {
   const db = readDb();
   if (!hasTaskAssignPermission(db, req)) {
     return res.status(403).json({
@@ -120,7 +132,7 @@ tasksRouter.post("/", authorize("technician"), (req, res) => {
   res.status(201).json(task);
 });
 
-tasksRouter.put("/:id", authorize("technician"), (req, res) => {
+tasksRouter.put("/:id", requirePermission("tasks", "view"), (req, res) => {
   const db = readDb();
   const task = db.tasks.find((entry) => entry.id === Number(req.params.id));
   if (!task) {
@@ -198,9 +210,10 @@ tasksRouter.put("/:id", authorize("technician"), (req, res) => {
   res.json(task);
 });
 
-tasksRouter.delete("/:id", authorize("technician"), (req, res) => {
+tasksRouter.delete("/:id", requirePermission("tasks", "view"), (req, res) => {
   const db = readDb();
-  if (!hasTaskAssignPermission(db, req)) {
+  const canDel = can(db, req.user, "tasks", "delete", { companyId: req.user?.companyId });
+  if (!canDel.allowed && !hasTaskAssignPermission(db, req)) {
     return res.status(403).json({ message: "Only admins, managers, or staff with task-assignment access can delete tasks." });
   }
   const task = db.tasks.find((entry) => entry.id === Number(req.params.id));

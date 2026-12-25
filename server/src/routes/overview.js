@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { readDb } from "../data/store.js";
 import { getRequestedCompanyId, scopeRecords } from "../services/companyScope.js";
 import { buildCapitalLoansSummary } from "../services/loanCalculations.js";
@@ -46,7 +46,7 @@ function bucketByPeriod(items, formatKey) {
   return Array.from(totals.values()).sort((a, b) => a.label.localeCompare(b.label));
 }
 
-overviewRouter.get("/", authorize("investor"), (req, res) => {
+overviewRouter.get("/", requirePermission("overview", "view"), (req, res) => {
   const db = readDb();
   const companyId = getRequestedCompanyId(req);
   const activeFinance = db.finance.filter(entry => !entry.isDeleted);

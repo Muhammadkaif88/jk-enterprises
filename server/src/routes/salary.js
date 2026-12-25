@@ -1,6 +1,7 @@
 import express from 'express';
 import { readDb, writeDb, nextId } from '../data/store.js';
-import { authorize } from '../middleware/rbac.js';
+import { requireAuthenticated, requirePermission } from '../middleware/rbac.js';
+import { can } from '../security/permissions.js';
 
 const router = express.Router();
 
@@ -17,34 +18,38 @@ const statusToUnits = (status) => {
 };
 
 // GET /api/salaries - Get all salaries for a month/year
-router.get('/', authorize('technician'), (req, res) => {
+router.get('/', requireAuthenticated, (req, res) => {
   const { month, year } = req.query;
   const db = readDb();
-  
+
+  const salaryView = can(db, req.user, 'salary', 'view', { companyId: req.user?.companyId });
+  if (salaryView.reason === 'user_deny_override' || (req.user?.hasExplicitRoles === true && !salaryView.allowed)) {
+    return res.status(403).json({ message: 'Access denied: you do not have permission to view salary.' });
+  }
+
   let filtered = db.salaries || [];
   if (month) filtered = filtered.filter(s => s.month === Number(month));
   if (year) filtered = filtered.filter(s => s.year === Number(year));
-  
-  // Role-based filtering
-  if (req.role === 'technician') {
-    // Technicians only see their own salary
-    // Match by staff entry linked to user email
-    const staffMember = db.staff.find(s => String(s.email).toLowerCase() === String(req.user.email).toLowerCase());
-    if (staffMember) {
-      filtered = filtered.filter(s => s.staffId === staffMember.id);
-    } else {
-      filtered = [];
-    }
-  } else if (req.role === 'manager') {
-    // Managers only see their company's staff
-    filtered = filtered.filter(s => s.companyId === req.user.companyId);
+
+  if (req.user?.role === 'admin' || req.user?.isSuperAdmin || salaryView.scope === 'all') {
+    return res.json(filtered);
+  }
+  if (salaryView.allowed && salaryView.scope === 'company') {
+    return res.json(filtered.filter(s => Number(s.companyId) === Number(req.user.companyId)));
   }
 
+  // Ordinary staff without company-wide salary permission only see their own salary
+  const staffMember = db.staff.find(s => String(s.email).toLowerCase() === String(req.user.email).toLowerCase());
+  if (staffMember) {
+    filtered = filtered.filter(s => s.staffId === staffMember.id);
+  } else {
+    filtered = [];
+  }
   res.json(filtered);
 });
 
 // POST /api/salaries/calculate - Generate/Sync salaries for a month
-router.post('/calculate', authorize('manager'), (req, res) => {
+router.post('/calculate', requirePermission('salary', 'create'), (req, res) => {
   const { month, year, companyId } = req.body;
   if (!month || !year) return res.status(400).json({ message: "Month and year required" });
 
@@ -101,7 +106,7 @@ router.post('/calculate', authorize('manager'), (req, res) => {
 });
 
 // PATCH /api/salaries/:id - Update salary (manual overrides)
-router.patch('/:id', authorize('manager'), (req, res) => {
+router.patch('/:id', requirePermission('salary', 'edit'), (req, res) => {
   const db = readDb();
   const index = db.salaries.findIndex(s => s.id === Number(req.params.id));
   if (index === -1) return res.status(404).json({ message: "Salary record not found" });
@@ -126,7 +131,7 @@ router.patch('/:id', authorize('manager'), (req, res) => {
 });
 
 // POST /api/salaries/:id/approve - Approve salary
-router.post('/:id/approve', authorize('manager'), (req, res) => {
+router.post('/:id/approve', requirePermission('salary', 'approve'), (req, res) => {
   const db = readDb();
   const index = db.salaries.findIndex(s => s.id === Number(req.params.id));
   if (index === -1) return res.status(404).json({ message: "Salary record not found" });
@@ -138,13 +143,14 @@ router.post('/:id/approve', authorize('manager'), (req, res) => {
 
 // POST /api/salaries/:id/pay - Mark as paid and log finance
 // Only admin or Accountant staffCategory can pay
-router.post('/:id/pay', authorize('manager'), (req, res) => {
+router.post('/:id/pay', requirePermission('salary', 'approve'), (req, res) => {
   const db = readDb();
   const index = db.salaries.findIndex(s => s.id === Number(req.params.id));
   if (index === -1) return res.status(404).json({ message: "Salary record not found" });
 
-  // Restrict: only admin or Accountant can pay
-  if (req.role !== 'admin' && req.user?.staffCategory !== 'Accountant') {
+  // Restrict: admin, Accountant, or user explicitly granted salary:approve override
+  const approveCheck = can(db, req.user, 'salary', 'approve', { companyId: req.user?.companyId });
+  if (req.user?.role !== 'admin' && req.user?.staffCategory !== 'Accountant' && approveCheck.reason !== 'user_allow_override') {
     return res.status(403).json({ message: "Only admin or Accountant can process salary payments." });
   }
 
@@ -173,11 +179,11 @@ router.post('/:id/pay', authorize('manager'), (req, res) => {
 });
 
 // POST /api/salaries/manual-pay - Manual one-time payment (bonus/advance/extra)
-router.post('/manual-pay', authorize('manager'), (req, res) => {
+router.post('/manual-pay', requirePermission('salary', 'approve'), (req, res) => {
   const db = readDb();
 
-  // Restrict: only admin or Accountant
-  if (req.role !== 'admin' && req.user?.staffCategory !== 'Accountant') {
+  const approveCheck = can(db, req.user, 'salary', 'approve', { companyId: req.user?.companyId });
+  if (req.user?.role !== 'admin' && req.user?.staffCategory !== 'Accountant' && approveCheck.reason !== 'user_allow_override') {
     return res.status(403).json({ message: "Only admin or Accountant can process payments." });
   }
 

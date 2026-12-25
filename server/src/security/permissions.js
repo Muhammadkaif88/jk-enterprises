@@ -79,12 +79,14 @@ function buildDefaultRolePermissions() {
   for (const modKey of ["overview", "inventory", "accounting", "billing", "customers", "payments", "projects", "notes", "team", "staffTracking", "salary", "tasks", "revenue", "printOrders", "quotations", "products", "purchases", "manufacturing", "workshops", "courses", "serviceTickets"]) {
     add(3, modKey, ["view", "create", "edit", "delete", "approve", "export", "print", "assign"], "company");
   }
-  add(3, "investment", ["view"], "company");
+  add(3, "investment", ["view", "create", "edit", "delete"], "company");
 
   // Accountant (4)
   for (const modKey of ["overview", "accounting", "billing", "customers", "payments", "revenue", "printOrders"]) {
     add(4, modKey, ["view", "create", "edit", "export", "print"], "company");
   }
+  add(4, "investment", ["view", "create", "edit"], "company");
+  add(4, "companies", ["view"], "company");
   add(4, "salary", ["view", "create", "edit", "approve", "export", "print"], "company");
   add(4, "inventory", ["view", "export"], "company");
   add(4, "team", ["view"], "company");
@@ -155,11 +157,17 @@ export function isModuleEnabledForCompany(db, companyId, moduleKey) {
   return entry ? entry.enabled !== false : true;
 }
 
-function resolveUserActiveRoles(db, user) {
+export function resolveUserActiveRoles(db, user) {
   const roles = Array.isArray(db?.roles) && db.roles.length ? db.roles : SYSTEM_ROLES;
   const assignedIds = (db?.userRoles || [])
     .filter((ur) => Number(ur.userId) === Number(user.id))
     .map((ur) => Number(ur.roleId));
+
+  // Once an admin explicitly configures roles for a user (including clearing all roles to []),
+  // never fall back to legacy user.role — zero assigned roles means zero role access.
+  if (user?.hasExplicitRoles === true) {
+    return roles.filter((r) => assignedIds.includes(Number(r.id)) && r.isActive !== false);
+  }
 
   if (assignedIds.length > 0) {
     return roles.filter((r) => assignedIds.includes(Number(r.id)) && r.isActive !== false);

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId } from "../services/companyScope.js";
 
@@ -17,7 +17,7 @@ function isOlderThanDays(timestamp, days = 10) {
 }
 
 // GET all soft-deleted records across all collections
-recycleBinRouter.get("/", authorize("admin"), (req, res) => {
+recycleBinRouter.get("/", requirePermission("recycleBin", "view"), (req, res) => {
   const db = readDb();
   const retentionDays = Math.max(1, Number(db.systemSettings?.recycleBinRetentionDays) || 10);
   const companyId = getRequestedCompanyId(req);
@@ -57,7 +57,7 @@ recycleBinRouter.get("/", authorize("admin"), (req, res) => {
 });
 
 // GET statistics about recycle bin
-recycleBinRouter.get("/stats", authorize("admin"), (req, res) => {
+recycleBinRouter.get("/stats", requirePermission("recycleBin", "view"), (req, res) => {
   const db = readDb();
   const retentionDays = Math.max(1, Number(db.systemSettings?.recycleBinRetentionDays) || 10);
   let totalDeleted = 0;
@@ -90,7 +90,7 @@ recycleBinRouter.get("/stats", authorize("admin"), (req, res) => {
 });
 
 // RESTORE a deleted record
-recycleBinRouter.post("/:collection/:id/restore", authorize("admin"), (req, res) => {
+recycleBinRouter.post("/:collection/:id/restore", requirePermission("recycleBin", "edit"), (req, res) => {
   const db = readDb();
   const { collection, id } = req.params;
 
@@ -139,7 +139,7 @@ recycleBinRouter.post("/:collection/:id/restore", authorize("admin"), (req, res)
 });
 
 // PERMANENTLY DELETE a record
-recycleBinRouter.delete("/:collection/:id/permanent", authorize("admin"), (req, res) => {
+recycleBinRouter.delete("/:collection/:id/permanent", requirePermission("recycleBin", "delete"), (req, res) => {
   const db = readDb();
   const { collection, id } = req.params;
 
@@ -177,7 +177,7 @@ recycleBinRouter.delete("/:collection/:id/permanent", authorize("admin"), (req, 
 });
 
 // AUTO CLEANUP - Remove items older than 10 days (can be called manually or by job scheduler)
-recycleBinRouter.post("/cleanup/execute", authorize("admin"), (req, res) => {
+recycleBinRouter.post("/cleanup/execute", requirePermission("recycleBin", "delete"), (req, res) => {
   const db = readDb();
   let totalPermanentlyDeleted = 0;
 
@@ -217,7 +217,7 @@ recycleBinRouter.post("/cleanup/execute", authorize("admin"), (req, res) => {
 });
 
 // EMPTY ENTIRE RECYCLE BIN (dangerous - admin only, requires confirmation)
-recycleBinRouter.post("/empty-all", authorize("admin"), (req, res) => {
+recycleBinRouter.post("/empty-all", requirePermission("recycleBin", "delete"), (req, res) => {
   if (req.body.confirm !== true) {
     return res.status(400).json({
       message: "This action will permanently delete all items in recycle bin. Send confirm: true to proceed."

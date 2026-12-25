@@ -1675,21 +1675,59 @@ export default function App() {
 
   const role = user?.role || "guest";
   const staffCategory = user?.staffCategory || "";
-  const isAdmin = role === "admin";
+  const isAdmin = role === "admin" || Boolean(rbacState?.isSuperAdmin);
   const isInvestor = role === "investor" || staffCategory === "Investor";
   const accessibleCompanyIds = useMemo(
     () =>
       [...new Set([user?.companyId, user?.secondaryCompanyId].map((value) => Number(value)).filter(Boolean))],
     [user?.companyId, user?.secondaryCompanyId]
   );
-  const canManagePeople = ["admin", "manager"].includes(role);
+
+  const hasPerm = (moduleKey, action = "view") => {
+    if (!rbacState) return false;
+    if (rbacState.isSuperAdmin || role === "admin") return true;
+    if (Array.isArray(rbacState.enabledModules) && !rbacState.enabledModules.includes(moduleKey)) {
+      return false;
+    }
+    return Boolean(rbacState.permissions?.[moduleKey]?.[action]);
+  };
+
   const isAccountant = staffCategory === "Accountant";
   const requestRole = !isAdmin && staffCategory === "Account Staff" ? "manager" : role;
   const accessProfileKey = isAdmin ? "admin" : role === "manager" ? "manager" : isInvestor ? "Investor" : isAccountant ? "Accountant" : staffCategory || "technician";
-  const canViewOverview = isAdmin || isInvestor;
-  const canViewFinance = ["admin", "manager", "investor"].includes(requestRole) || isInvestor || isAccountant;
-  const canEditFinance = ["admin", "manager"].includes(requestRole) || isAccountant;
-  const canManageInvestments = ["admin", "manager"].includes(requestRole);
+
+  const canManagePeople = rbacState
+    ? hasPerm("team", "edit") || hasPerm("staffTracking", "edit")
+    : ["admin", "manager"].includes(role);
+  const canViewOverview = rbacState ? hasPerm("overview", "view") : isAdmin || isInvestor;
+  const canViewFinance = rbacState
+    ? hasPerm("accounting", "view") || hasPerm("billing", "view") || hasPerm("revenue", "view") || hasPerm("investment", "view")
+    : ["admin", "manager", "investor"].includes(requestRole) || isInvestor || isAccountant;
+  const canEditAccounting = rbacState
+    ? hasPerm("accounting", "create") || hasPerm("accounting", "edit")
+    : ["admin", "manager"].includes(requestRole) || isAccountant;
+  const canDeleteAccounting = rbacState
+    ? hasPerm("accounting", "delete")
+    : isAdmin && canEditAccounting;
+  const canEditFinance = canEditAccounting;
+  const canViewBilling = rbacState
+    ? hasPerm("billing", "view")
+    : ["admin", "manager"].includes(requestRole) || isAccountant;
+  const canManageInvestments = rbacState
+    ? hasPerm("investment", "create") || hasPerm("investment", "edit")
+    : ["admin", "manager"].includes(requestRole);
+  const canEditProjects = rbacState ? hasPerm("projects", "edit") : role !== "technician";
+  const canDeleteProjects = rbacState ? hasPerm("projects", "delete") : isAdmin;
+  const canEditNotes = rbacState ? hasPerm("notes", "edit") : true;
+  const canDeleteNotes = rbacState ? hasPerm("notes", "delete") : isAdmin;
+  const canEditPrintOrders = rbacState ? (hasPerm("printOrders", "create") || hasPerm("printOrders", "edit")) : canManagePeople;
+  const canEditStaffTracking = rbacState ? hasPerm("staffTracking", "edit") : role !== "technician";
+  const canDeleteStaffTracking = rbacState ? hasPerm("staffTracking", "delete") : isAdmin;
+  const canEditTeam = rbacState ? hasPerm("team", "edit") : role === "admin" || role === "manager";
+  const canDeleteTeam = rbacState ? hasPerm("team", "delete") : isAdmin;
+  const canEditTasks = rbacState ? hasPerm("tasks", "edit") || hasPerm("tasks", "assign") : role !== "technician";
+  const canDeleteTasks = rbacState ? hasPerm("tasks", "delete") : isAdmin;
+
   const allowedSectionIds = new Set(
     sectionAccessByRole[accessProfileKey] ||
     sectionAccessByRole.technician
@@ -1710,16 +1748,15 @@ export default function App() {
     (section) => {
       const moduleKey = section.id === "finance" ? "accounting" : section.id;
 
-      // Apply server-driven RBAC permissions & company module toggles once loaded
-      if (rbacState && !rbacState.isSuperAdmin) {
-        if (Array.isArray(rbacState.enabledModules) && !rbacState.enabledModules.includes(moduleKey)) {
-          return false;
-        }
-        const perms = rbacState.permissions?.[moduleKey];
-        if (perms) {
-          if (!perms.view) return false;
-        } else if (!allowedSectionIds.has(section.id)) {
-          return false;
+      // Apply strict server-driven RBAC permissions & company module toggles once loaded
+      if (rbacState) {
+        if (!rbacState.isSuperAdmin && role !== "admin") {
+          if (Array.isArray(rbacState.enabledModules) && !rbacState.enabledModules.includes(moduleKey)) {
+            return false;
+          }
+          if (!rbacState.permissions?.[moduleKey]?.view) {
+            return false;
+          }
         }
       } else if (!allowedSectionIds.has(section.id)) {
         return false;
@@ -1803,11 +1840,14 @@ export default function App() {
       ) {
         setUser(null);
         setToken(null);
+        setRbacState(null);
         setSelectedCompany("all");
         localStorage.removeItem("user");
         localStorage.removeItem("token");
       }
-      throw new Error(error.message || "Request failed.");
+      const errObj = new Error(error.message || "Request failed.");
+      errObj.status = response.status;
+      throw errObj;
     }
 
     return response.status === 204 ? null : response.json();
@@ -1825,16 +1865,19 @@ export default function App() {
     refreshInFlight.current = true;
 
     try {
+      const apiSafe = (path, fallback = []) =>
+        api(path).catch((err) => (err?.status === 403 ? fallback : Promise.reject(err)));
+
       if (isInvestor) {
         const [meInfo, companyRows, overviewData, financeRows, financeTotals, investmentRows, loanPayload, revSummary] = await Promise.all([
           api("/auth/me").catch(() => null),
           api("/companies"),
-          api("/overview"),
-          api("/finance"),
-          api("/finance/summary"),
-          api("/investments"),
-          api("/loans").catch(() => ({ loans: [], repayments: [], summary: null })),
-          api("/revenue-summary")
+          apiSafe("/overview", null),
+          apiSafe("/finance", []),
+          apiSafe("/finance/summary", null),
+          apiSafe("/investments", []),
+          apiSafe("/loans", { loans: [], repayments: [], summary: null }),
+          apiSafe("/revenue-summary", null)
         ]);
         if (meInfo?.rbac) setRbacState(meInfo.rbac);
 
@@ -1878,22 +1921,35 @@ export default function App() {
         return;
       }
 
+      const meInfo = await api("/auth/me").catch(() => null);
+      const effectiveRbac = meInfo?.rbac || rbacState;
+      if (meInfo?.rbac) {
+        setRbacState(meInfo.rbac);
+      }
+
+      const allowFetch = (moduleKey) => {
+        if (!effectiveRbac || effectiveRbac.isSuperAdmin || role === "admin") return true;
+        if (Array.isArray(effectiveRbac.enabledModules) && !effectiveRbac.enabledModules.includes(moduleKey)) {
+          return false;
+        }
+        return Boolean(effectiveRbac.permissions?.[moduleKey]?.view);
+      };
+
       const baseRequests = await Promise.all([
         api("/companies"),
-        api("/overview"),
-        api("/inventory"),
-        api("/projects"),
-        api("/notes"),
-        api("/team"),
-        api("/staff-tracking/attendance"),
-        api("/staff-tracking/doubts"),
-        api("/staff-tracking/complaints"),
-        api("/staff-tracking/summary"),
-        api("/tasks"),
-        api("/print-orders"),
-        canManagePeople ? api("/print-orders/alerts") : Promise.resolve([]),
-        api("/projects/drive-status").catch(() => ({ configured: false, mode: null })),
-        api("/auth/me").catch(() => null)
+        allowFetch("overview") ? apiSafe("/overview", null) : Promise.resolve(null),
+        allowFetch("inventory") ? apiSafe("/inventory", []) : Promise.resolve([]),
+        allowFetch("projects") ? apiSafe("/projects", []) : Promise.resolve([]),
+        allowFetch("notes") ? apiSafe("/notes", []) : Promise.resolve([]),
+        apiSafe("/team", []),
+        allowFetch("staffTracking") ? apiSafe("/staff-tracking/attendance", []) : Promise.resolve([]),
+        allowFetch("staffTracking") ? apiSafe("/staff-tracking/doubts", []) : Promise.resolve([]),
+        allowFetch("staffTracking") ? apiSafe("/staff-tracking/complaints", []) : Promise.resolve([]),
+        allowFetch("staffTracking") ? apiSafe("/staff-tracking/summary", null) : Promise.resolve(null),
+        allowFetch("tasks") ? apiSafe("/tasks", []) : Promise.resolve([]),
+        allowFetch("printOrders") ? apiSafe("/print-orders", []) : Promise.resolve([]),
+        allowFetch("printOrders") && canManagePeople ? apiSafe("/print-orders/alerts", []) : Promise.resolve([]),
+        allowFetch("projects") ? apiSafe("/projects/drive-status", { configured: false, mode: null }) : Promise.resolve({ configured: false, mode: null })
       ]);
 
       setAllCompanies(baseRequests[0]);
@@ -1913,18 +1969,20 @@ export default function App() {
       setPrintOrders(baseRequests[11]);
       setPrintAlerts(baseRequests[12]);
       setDriveStatus(baseRequests[13] || { configured: false, mode: null });
-      if (baseRequests[14]?.rbac) {
-        setRbacState(baseRequests[14].rbac);
-      }
 
-      if (canViewFinance) {
+      const nextCanViewFinance = effectiveRbac
+        ? effectiveRbac.isSuperAdmin || role === "admin" ||
+          Boolean(effectiveRbac.permissions?.accounting?.view || effectiveRbac.permissions?.billing?.view || effectiveRbac.permissions?.revenue?.view || effectiveRbac.permissions?.investment?.view)
+        : canViewFinance;
+
+      if (nextCanViewFinance) {
         const [financeRows, financeTotals, investmentRows, loanPayload, billingRows, revSummary] = await Promise.all([
-          api("/finance"),
-          api("/finance/summary"),
-          api("/investments"),
-          api("/loans").catch(() => ({ loans: [], repayments: [], summary: null })),
-          canEditFinance ? api("/billing") : Promise.resolve([]),
-          api("/revenue-summary")
+          allowFetch("accounting") ? apiSafe("/finance", []) : Promise.resolve([]),
+          allowFetch("accounting") ? apiSafe("/finance/summary", null) : Promise.resolve(null),
+          allowFetch("investment") ? apiSafe("/investments", []) : Promise.resolve([]),
+          allowFetch("investment") ? apiSafe("/loans", { loans: [], repayments: [], summary: null }) : Promise.resolve({ loans: [], repayments: [], summary: null }),
+          allowFetch("billing") ? apiSafe("/billing", []) : Promise.resolve([]),
+          allowFetch("revenue") ? apiSafe("/revenue-summary", null) : Promise.resolve(null)
         ]);
         setFinance(financeRows);
         setFinanceSummary(financeTotals);
@@ -1942,19 +2000,18 @@ export default function App() {
       }
 
       if (role === "admin") {
-        setPendingUsers(await api("/auth/pending"));
+        setPendingUsers(await apiSafe("/auth/pending", []));
       } else {
         setPendingUsers([]);
       }
 
-      const salaryData = await api(`/salaries?month=${salaryMonth}&year=${salaryYear}`);
+      const salaryData = await apiSafe(`/salaries?month=${salaryMonth}&year=${salaryYear}`, []);
       setSalaries(salaryData);
 
-      if (activeSection === 'investments' && selectedInvestorId) {
-        setInvestorTransactions(await api(`/investments/${selectedInvestorId}/transactions`));
-      } else if (activeSection === 'investments') {
-        // Fetch all transactions briefly if needed, or just keep it simple
-        const allTransactions = await Promise.all(investments.map(inv => api(`/investments/${inv.id}/transactions`)));
+      if (activeSection === "investments" && allowFetch("investment") && selectedInvestorId) {
+        setInvestorTransactions(await apiSafe(`/investments/${selectedInvestorId}/transactions`, []));
+      } else if (activeSection === "investments" && allowFetch("investment")) {
+        const allTransactions = await Promise.all(investments.map(inv => apiSafe(`/investments/${inv.id}/transactions`, [])));
         setInvestorTransactions(allTransactions.flat());
       }
 
@@ -2009,12 +2066,18 @@ export default function App() {
     };
 
 
+    const handleRbacRefresh = () => {
+      refreshAll(true);
+    };
+
     window.addEventListener("focus", handleFocusRefresh);
+    window.addEventListener("erms:rbac-updated", handleRbacRefresh);
     document.addEventListener("visibilitychange", handleVisibilityRefresh);
 
     return () => {
       window.clearInterval(pollId);
       window.removeEventListener("focus", handleFocusRefresh);
+      window.removeEventListener("erms:rbac-updated", handleRbacRefresh);
       document.removeEventListener("visibilitychange", handleVisibilityRefresh);
     };
   }, [requestRole, selectedCompany, token]);
@@ -2026,7 +2089,7 @@ export default function App() {
     }
 
     if (!visibleSections.some((section) => section.id === activeSection)) {
-      setActiveSection(visibleSections[0]?.id || "notes");
+      setActiveSection(visibleSections[0]?.id || "");
     }
   }, [accessibleCompanyIds, activeSection, isAdmin, selectedCompany, visibleSections]);
 
@@ -2409,6 +2472,7 @@ export default function App() {
   const handleLogin = (data) => {
     setUser(data.user);
     setToken(data.token);
+    if (data.rbac) setRbacState(data.rbac);
     setSelectedCompany(data.user?.role === "admin" ? "all" : String(data.user?.companyId || "all"));
     localStorage.setItem("user", JSON.stringify(data.user));
     localStorage.setItem("token", data.token);
@@ -2417,6 +2481,7 @@ export default function App() {
   const handleLogout = () => {
     setUser(null);
     setToken(null);
+    setRbacState(null);
     setSelectedCompany("all");
     localStorage.removeItem("user");
     localStorage.removeItem("token");
@@ -2803,6 +2868,14 @@ export default function App() {
 
         {message ? <div className="alert">{message}</div> : null}
 
+        {visibleSections.length === 0 ? (
+          <SectionCard title="No Sections Assigned" kicker="Admin Permission Control">
+            <p className="muted-copy">
+              No ERP modules are currently enabled for your account. Ask your administrator to assign a role or module permission in Settings → Users &amp; RBAC.
+            </p>
+          </SectionCard>
+        ) : null}
+
         {activeSection === "overview" ? (
           <ExecutiveDashboardWorkspace
             billing={billing}
@@ -2846,9 +2919,9 @@ export default function App() {
         ) : null}
 
         {activeSection === "finance" ? (
-          restrictedFinance ? (
+          !hasPerm("accounting", "view") && rbacState ? (
             <SectionCard title="Accounting Console" kicker="Restricted">
-              <p className="muted-copy">Manager or admin access is required for daily and monthly accounting control.</p>
+              <p className="muted-copy">Admin permission is required to view daily and monthly accounting.</p>
             </SectionCard>
           ) : (
             <>
@@ -2858,8 +2931,8 @@ export default function App() {
                 billing={billing}
                 companies={companies}
                 showCompanyColumn={showCompanyColumn}
-                canEdit={canEditFinance}
-                canDelete={isAdmin && canEditFinance}
+                canEdit={canEditAccounting}
+                canDelete={canDeleteAccounting}
                 onCreate={(data) => handleAction("POST", "/finance", withSelectedCompany(data))}
                 onEdit={(data) => handleAction("PUT", `/finance/${data.id}`, data)}
                 onDelete={(id) => handleAction("DELETE", `/finance/${id}`)}
@@ -2895,9 +2968,9 @@ export default function App() {
         ) : null}
 
         {activeSection === "billing" ? (
-          restrictedFinance ? (
+          !canViewBilling ? (
             <SectionCard title="Billing Desk" kicker="Restricted">
-              <p className="muted-copy">Manager or admin access is required for billing and invoice control.</p>
+              <p className="muted-copy">Admin permission is required for billing and invoice control.</p>
             </SectionCard>
           ) : (
             <BillingWorkspace
@@ -2921,7 +2994,7 @@ export default function App() {
             orders={printOrders}
             alerts={printAlerts}
             companies={companies}
-            canEdit={canManagePeople}
+            canEdit={canEditPrintOrders}
             selectedCompany={selectedCompany}
             onAdd={(data) => handleAction("POST", "/print-orders", data).then(() => refreshAll(true))}
             onEdit={(id, data) => handleAction("PUT", `/print-orders/${id}`, data).then(() => refreshAll(true))}
@@ -3098,7 +3171,7 @@ export default function App() {
                 }
               ]}
               rows={filteredProjectRows}
-              canEdit={role !== "technician"} canDelete={isAdmin}
+              canEdit={canEditProjects} canDelete={canDeleteProjects}
               onEdit={(data) => handleAction("PUT", `/projects/${data.id}`, data)}
               onDelete={(id) => handleAction("DELETE", `/projects/${id}`)}
             />
@@ -3324,8 +3397,8 @@ export default function App() {
                 { key: "ideaFiles", label: "Files", editable: false, render: (row) => `${(row.ideaFiles || []).length} file(s)` }
               ]}
               rows={notes}
-              canEdit={true}
-              canDelete={isAdmin}
+              canEdit={canEditNotes}
+              canDelete={canDeleteNotes}
               onEdit={(data) => handleAction("PUT", `/notes/${data.id}`, data)}
               onDelete={(id) => handleAction("DELETE", `/notes/${id}`)}
             />
@@ -3807,7 +3880,7 @@ export default function App() {
                   { key: "attendanceStatus", label: "Current Status", editable: false }
                 ]}
                 rows={team}
-                canEdit={role === "admin" || role === "manager"} canDelete={isAdmin}
+                canEdit={canEditTeam} canDelete={canDeleteTeam}
                 onEdit={async (data) => {
                   const result = await handleAction("PUT", `/team/${data.id}`, data);
                   if (result && user?.email === data.email && user?.fullName !== data.fullName) {
@@ -3992,7 +4065,7 @@ export default function App() {
                     }
                   ]}
                   rows={visibleAttendanceRows}
-                  canEdit={canManagePeople} canDelete={isAdmin}
+                  canEdit={canEditStaffTracking} canDelete={canDeleteStaffTracking}
                   onEdit={(data) => handleAction("PUT", `/staff-tracking/attendance/${data.id}`, data)}
                   onDelete={(id) => handleAction("DELETE", `/staff-tracking/attendance/${id}`)}
                 />
@@ -4054,7 +4127,7 @@ export default function App() {
                     { key: "response", label: "Response" }
                   ]}
                   rows={visibleDoubtRows}
-                  canEdit={role !== "technician"} canDelete={isAdmin}
+                  canEdit={canEditStaffTracking} canDelete={canDeleteStaffTracking}
                   onEdit={(data) => handleAction("PUT", `/staff-tracking/doubts/${data.id}`, data)}
                   onDelete={(id) => handleAction("DELETE", `/staff-tracking/doubts/${id}`)}
                 />
@@ -4112,7 +4185,7 @@ export default function App() {
                     { key: "resolution", label: "Resolution" }
                   ]}
                   rows={visibleComplaintRows}
-                  canEdit={role !== "technician"} canDelete={isAdmin}
+                  canEdit={canEditStaffTracking} canDelete={canDeleteStaffTracking}
                   onEdit={(data) => handleAction("PUT", `/staff-tracking/complaints/${data.id}`, data)}
                   onDelete={(id) => handleAction("DELETE", `/staff-tracking/complaints/${id}`)}
                 />
@@ -4401,7 +4474,7 @@ export default function App() {
                     <DataTable
                       columns={taskColumns}
                       rows={tasks}
-                      canEdit={role !== "technician"} canDelete={isAdmin}
+                      canEdit={canEditTasks} canDelete={canDeleteTasks}
                       onEdit={(data) => handleAction("PUT", `/tasks/${data.id}`, data)}
                       onDelete={(id) => handleAction("DELETE", `/tasks/${id}`)}
                     />

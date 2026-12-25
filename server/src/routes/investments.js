@@ -1,12 +1,12 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 import { buildCapitalLoansSummary } from "../services/loanCalculations.js";
 
 export const investmentsRouter = Router();
 
-investmentsRouter.get("/", authorize("investor"), (req, res) => {
+investmentsRouter.get("/", requirePermission("investment", "view"), (req, res) => {
   const db = readDb();
   const companyId = getRequestedCompanyId(req);
   
@@ -63,7 +63,7 @@ investmentsRouter.get("/", authorize("investor"), (req, res) => {
   res.json(results);
 });
 
-investmentsRouter.post("/transaction", authorize("manager"), (req, res) => {
+investmentsRouter.post("/transaction", requirePermission("investment", "create"), (req, res) => {
   const { investorId, type, amount, method, upiId, transactionId, receiptNumber, date } = req.body;
   if (!investorId || !amount) return res.status(400).json({ message: "Investor ID and amount required" });
 
@@ -114,7 +114,7 @@ investmentsRouter.post("/transaction", authorize("manager"), (req, res) => {
   res.status(201).json({ transaction, financeEntry });
 });
 
-investmentsRouter.post("/", authorize("manager"), (req, res) => {
+investmentsRouter.post("/", requirePermission("investment", "create"), (req, res) => {
   const db = readDb();
   const company = resolveCompany(db, req.body.companyId);
   if (!company) {
@@ -158,7 +158,7 @@ investmentsRouter.post("/", authorize("manager"), (req, res) => {
   res.status(201).json(record);
 });
 
-investmentsRouter.put("/:id", authorize("manager"), (req, res) => {
+investmentsRouter.put("/:id", requirePermission("investment", "edit"), (req, res) => {
   const db = readDb();
   const record = (db.investments || []).find((entry) => entry.id === Number(req.params.id));
   if (!record) {
@@ -180,13 +180,13 @@ investmentsRouter.put("/:id", authorize("manager"), (req, res) => {
   res.json(record);
 });
 
-investmentsRouter.get("/:id/transactions", authorize("investor"), (req, res) => {
+investmentsRouter.get("/:id/transactions", requirePermission("investment", "view"), (req, res) => {
   const db = readDb();
   const transactions = (db.investorTransactions || []).filter(t => t.investorId === Number(req.params.id));
   res.json(transactions);
 });
 
-investmentsRouter.delete("/:id", authorize("manager"), (req, res) => {
+investmentsRouter.delete("/:id", requirePermission("investment", "delete"), (req, res) => {
   const db = readDb();
   const record = (db.investments || []).find((entry) => entry.id === Number(req.params.id));
   if (!record) {

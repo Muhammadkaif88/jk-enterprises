@@ -407,7 +407,8 @@ function normalizeUser(user) {
         ? getCompanyMeta(baseUser.secondaryCompanyId).name
         : baseUser.secondaryCompanyName || "",
     approvalStatus: normalizedUser.approvalStatus || "approved",
-    canAssignTasks: Boolean(normalizedUser.canAssignTasks)
+    canAssignTasks: Boolean(normalizedUser.canAssignTasks),
+    hasExplicitRoles: Boolean(normalizedUser.hasExplicitRoles)
   };
 }
 
