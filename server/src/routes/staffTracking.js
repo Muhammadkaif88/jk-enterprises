@@ -2,7 +2,7 @@ import { Router } from "express";
 import { requirePermission } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
-import { syncAttendanceStatuses } from "../services/attendanceStatus.js";
+import { classifyDayApproval, computeWorkedMinutes, syncAttendanceStatuses } from "../services/attendanceStatus.js";
 import { formatWorkedDuration, getIndiaDateKey, getIndiaTimeLabel, parseIndiaTimeLabel } from "../services/indiaTime.js";
 import { recordAudit } from "../services/auditLog.js";
 import {
@@ -31,26 +31,6 @@ function resolveRequestStaff(db, req) {
     }
     return fullName && entry.fullName === fullName;
   });
-}
-
-function computeWorkedMinutes(record) {
-  if (record.status === "Leave") return 0;
-  const stored = Number(record.workedMinutes || 0);
-  if (stored > 0) return stored;
-  const checkInMinutes = parseIndiaTimeLabel(record.checkIn);
-  const checkOutMinutes = parseIndiaTimeLabel(record.checkOut);
-  if (checkInMinutes === null || checkOutMinutes === null) return 0;
-  return Math.max(0, checkOutMinutes - checkInMinutes);
-}
-
-function classifyDayApproval(record, workedMinutes) {
-  if (record.status === "Leave") return "Leave Approved";
-  if (record.dayApprovalStatus) return record.dayApprovalStatus;
-  if (!record.checkOut) return "Working Session Open";
-  if (workedMinutes >= 540) return "Full Day Approved";
-  if (workedMinutes >= 480) return "3/4 Day Approved";
-  if (workedMinutes >= 420) return "Half Day Approved";
-  return "Not Approved";
 }
 
 export const staffTrackingRouter = Router();

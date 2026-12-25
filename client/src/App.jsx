@@ -1667,6 +1667,9 @@ export default function App() {
   const [salaries, setSalaries] = useState([]);
   const [salaryMonth, setSalaryMonth] = useState(new Date().getMonth() + 1);
   const [salaryYear, setSalaryYear] = useState(new Date().getFullYear());
+  const [salaryPayBasis, setSalaryPayBasis] = useState("hours");
+  const [salaryStdHours, setSalaryStdHours] = useState(8);
+  const [salarySyncBusy, setSalarySyncBusy] = useState(false);
   const [message, setMessage] = useState("");
   const refreshInFlight = useRef(false);
 
@@ -2029,6 +2032,19 @@ export default function App() {
   useEffect(() => {
     refreshAll(true);
   }, [requestRole, role, selectedCompany, token]);
+
+  useEffect(() => {
+    if (!token || role === "investor" || staffCategory === "Investor") return;
+    let active = true;
+    apiSafe(`/salaries?month=${salaryMonth}&year=${salaryYear}`, []).then((rows) => {
+      if (active && Array.isArray(rows)) {
+        setSalaries(rows);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [salaryMonth, salaryYear, selectedCompany, token, role, staffCategory]);
 
   useEffect(() => {
     if (
@@ -2518,6 +2534,7 @@ export default function App() {
 
   async function handleAction(method, path, payload) {
     try {
+      setMessage("");
       const result = await api(path, {
         method,
         body: payload ? JSON.stringify(payload) : undefined
@@ -3499,123 +3516,211 @@ export default function App() {
 
         {activeSection === "salary" ? (
           <div className="section-stack">
-            {canManagePeople ? (
-              <SectionCard title="Salary Management" kicker="Automated payroll">
-                <div className="salary-controls">
-                  <select value={salaryMonth} onChange={(e) => setSalaryMonth(Number(e.target.value))}>
-                    {months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-                  </select>
-                  <select value={salaryYear} onChange={(e) => setSalaryYear(Number(e.target.value))}>
-                    {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
-                  </select>
+            {(canManagePeople || isAccountant || hasPerm("salary", "create") || hasPerm("salary", "approve")) ? (
+              <SectionCard title="Salary Management" kicker="Automated time & attendance payroll">
+                <div className="salary-controls" style={{ flexWrap: "wrap", gap: "10px", alignItems: "flex-end" }}>
+                  <div className="input-group" style={{ minWidth: "140px" }}>
+                    <label>Month</label>
+                    <select value={salaryMonth} onChange={(e) => setSalaryMonth(Number(e.target.value))}>
+                      {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                    </select>
+                  </div>
+                  <div className="input-group" style={{ minWidth: "100px" }}>
+                    <label>Year</label>
+                    <select value={salaryYear} onChange={(e) => setSalaryYear(Number(e.target.value))}>
+                      {[2024, 2025, 2026, 2027].map((y) => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                  </div>
+                  <div className="input-group" style={{ minWidth: "210px" }}>
+                    <label>Pay Calculation Mode</label>
+                    <select value={salaryPayBasis} onChange={(e) => setSalaryPayBasis(e.target.value)}>
+                      <option value="hours">Hours Worked (Time-Based)</option>
+                      <option value="days">Days Worked (Unit-Based)</option>
+                    </select>
+                  </div>
+                  {salaryPayBasis === "hours" && (
+                    <div className="input-group" style={{ width: "120px" }}>
+                      <label>Std Hrs / Day</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="24"
+                        value={salaryStdHours}
+                        onChange={(e) => setSalaryStdHours(Math.min(24, Math.max(1, Number(e.target.value || 8))))}
+                      />
+                    </div>
+                  )}
                   <button
                     type="button"
                     className="save-row-btn"
-                    onClick={() => handleAction("POST", "/salaries/calculate", { month: salaryMonth, year: salaryYear, companyId: selectedCompany })}
+                    disabled={salarySyncBusy}
+                    onClick={async () => {
+                      setSalarySyncBusy(true);
+                      try {
+                        const res = await handleAction("POST", "/salaries/calculate", {
+                          month: salaryMonth,
+                          year: salaryYear,
+                          companyId: selectedCompany,
+                          payBasis: salaryPayBasis,
+                          standardHoursPerDay: salaryStdHours
+                        });
+                        if (res?.message) {
+                          setMessage(`${res.message} (${res.count || 0} staff synced)`);
+                        }
+                      } finally {
+                        setSalarySyncBusy(false);
+                      }
+                    }}
                   >
-                    Sync / Calculate Salaries
+                    {salarySyncBusy ? "Syncing..." : "Sync / Calculate Salaries"}
                   </button>
                 </div>
 
+                {salaries.length > 0 && (
+                  <div className="salary-metrics" style={{ marginTop: "18px", padding: "12px 16px", background: "var(--surface-alt, #f8fafc)", borderRadius: "12px", border: "1px solid var(--border)" }}>
+                    <div className="salary-metric">
+                      <span>Staff / Entries</span>
+                      <strong>{salaries.filter((s) => !s.isManual).length} staff ({salaries.length} rows)</strong>
+                    </div>
+                    <div className="salary-metric">
+                      <span>Total Hours Worked</span>
+                      <strong>
+                        {salaries.reduce((sum, s) => sum + Number(s.totalWorkedHours || 0), 0).toFixed(2)} hrs
+                      </strong>
+                    </div>
+                    <div className="salary-metric">
+                      <span>Total Days Worked</span>
+                      <strong>
+                        {salaries.reduce((sum, s) => sum + Number(s.daysPresent ?? s.workUnits ?? 0), 0)} days
+                      </strong>
+                    </div>
+                    <div className="salary-metric accent">
+                      <span>Total Net Payable</span>
+                      <strong>{currency(salaries.reduce((sum, s) => sum + Number(s.finalAmount || 0), 0))}</strong>
+                    </div>
+                  </div>
+                )}
+
                 <div className="salary-card-grid" style={{ marginTop: "24px" }}>
                   {salaries.length ? (
-                    salaries.map(salary => (
-                      <article key={salary.id} className="project-card">
-                        <div className="project-card-head">
-                          <div>
-                            <p className="kicker">{salary.companyName}{salary.isManual ? " · Manual" : ""}</p>
-                            <h3>{salary.staffName}</h3>
+                    salaries.map((salary) => {
+                      const isHourMode = salary.payBasis === "hours";
+                      const canApproveOrPay = isAdmin || isAccountant || hasPerm("salary", "approve");
+                      return (
+                        <article key={salary.id} className="project-card">
+                          <div className="project-card-head">
+                            <div>
+                              <p className="kicker">
+                                {salary.companyName}
+                                {salary.isManual ? " · Manual" : isHourMode ? " · Hourly Pay" : " · Daily Pay"}
+                              </p>
+                              <h3>{salary.staffName}</h3>
+                            </div>
+                            <span className={`task-badge status-${salary.status}`}>
+                              {salary.status.toUpperCase()}
+                            </span>
                           </div>
-                          <span className={`task-badge status-${salary.status}`}>
-                            {salary.status.toUpperCase()}
-                          </span>
-                        </div>
-                        {salary.isManual ? (
-                          <div className="salary-metrics">
-                            <div className="salary-metric">
-                              <span>Type</span>
-                              <strong style={{ textTransform: "capitalize" }}>{salary.paymentType || "extra"}</strong>
+                          {salary.isManual ? (
+                            <div className="salary-metrics">
+                              <div className="salary-metric">
+                                <span>Type</span>
+                                <strong style={{ textTransform: "capitalize" }}>{salary.paymentType || "extra"}</strong>
+                              </div>
+                              <div className="salary-metric">
+                                <span>Reason</span>
+                                <strong>{salary.reason}</strong>
+                              </div>
+                              <div className="salary-metric accent">
+                                <span>Amount</span>
+                                <strong>{currency(salary.finalAmount)}</strong>
+                              </div>
                             </div>
-                            <div className="salary-metric">
-                              <span>Reason</span>
-                              <strong>{salary.reason}</strong>
+                          ) : (
+                            <div className="salary-metrics" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+                              <div className="salary-metric">
+                                <span>Hours Worked</span>
+                                <strong>
+                                  {salary.totalWorkedDuration || "0h 00m"} ({Number(salary.totalWorkedHours || 0)} hrs)
+                                </strong>
+                              </div>
+                              <div className="salary-metric">
+                                <span>Days Worked</span>
+                                <strong>
+                                  {salary.daysPresent ?? salary.workUnits} days ({salary.workUnits} units)
+                                </strong>
+                              </div>
+                              <div className="salary-metric">
+                                <span>{isHourMode ? "Hourly Rate" : "Per Day"}</span>
+                                <strong>
+                                  {isHourMode
+                                    ? `${currency(salary.hourlyRate || 0)}/hr`
+                                    : `${currency(salary.dailyWage || 0)}/day`}
+                                </strong>
+                              </div>
+                              <div className="salary-metric accent">
+                                <span>Base Total</span>
+                                <strong>{currency(salary.baseAmount)}</strong>
+                              </div>
                             </div>
-                            <div className="salary-metric accent">
-                              <span>Amount</span>
+                          )}
+
+                          {salary.status !== "paid" && !salary.isManual && (
+                            <div className="salary-edit-fields">
+                              <div className="input-group">
+                                <label>Bonus (₹)</label>
+                                <input
+                                  key={`b-${salary.id}-${salary.bonus}-${salary.baseAmount}`}
+                                  type="number"
+                                  defaultValue={salary.bonus || 0}
+                                  onBlur={(e) => handleAction("PATCH", `/salaries/${salary.id}`, { bonus: Number(e.target.value || 0) })}
+                                />
+                              </div>
+                              <div className="input-group">
+                                <label>Deduction (₹)</label>
+                                <input
+                                  key={`d-${salary.id}-${salary.deduction}-${salary.baseAmount}`}
+                                  type="number"
+                                  defaultValue={salary.deduction || 0}
+                                  onBlur={(e) => handleAction("PATCH", `/salaries/${salary.id}`, { deduction: Number(e.target.value || 0) })}
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {!salary.isManual && (
+                            <div className="salary-total-row">
+                              <span>Net Payable</span>
                               <strong>{currency(salary.finalAmount)}</strong>
                             </div>
-                          </div>
-                        ) : (
-                          <div className="salary-metrics">
-                            <div className="salary-metric">
-                              <span>Days Worked</span>
-                              <strong>{salary.workUnits}</strong>
-                            </div>
-                            <div className="salary-metric">
-                              <span>Per Day</span>
-                              <strong>{currency(salary.dailyWage)}</strong>
-                            </div>
-                            <div className="salary-metric accent">
-                              <span>Base Total</span>
-                              <strong>{currency(salary.baseAmount)}</strong>
-                            </div>
-                          </div>
-                        )}
-
-                        {salary.status !== 'paid' && !salary.isManual && (
-                          <div className="salary-edit-fields">
-                            <div className="input-group">
-                              <label>Bonus</label>
-                              <input
-                                type="number"
-                                defaultValue={salary.bonus}
-                                onBlur={(e) => handleAction("PATCH", `/salaries/${salary.id}`, { bonus: Number(e.target.value) })}
-                              />
-                            </div>
-                            <div className="input-group">
-                              <label>Deduction</label>
-                              <input
-                                type="number"
-                                defaultValue={salary.deduction}
-                                onBlur={(e) => handleAction("PATCH", `/salaries/${salary.id}`, { deduction: Number(e.target.value) })}
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {!salary.isManual && (
-                          <div className="salary-total-row">
-                            <span>Net Payable</span>
-                            <strong>{currency(salary.finalAmount)}</strong>
-                          </div>
-                        )}
-
-                        <div className="salary-actions">
-                          {salary.status === 'pending' && (isAdmin || isAccountant) && (
-                            <button className="save-row-btn" onClick={() => handleAction("POST", `/salaries/${salary.id}/approve`)}>
-                              Approve
-                            </button>
                           )}
-                          {salary.status === 'approved' && (isAdmin || isAccountant) && (
-                            <button className="btn-primary" onClick={() => handleAction("POST", `/salaries/${salary.id}/pay`)}>
-                              Mark as Paid
-                            </button>
-                          )}
-                          {salary.status !== 'paid' && !isAdmin && !isAccountant && (
-                            <p className="muted-copy">Only Admin or Accountant can process payment.</p>
-                          )}
-                        </div>
 
-                        {salary.status === 'paid' && (
-                          <p className="muted-copy" style={{ marginTop: "12px" }}>
-                            Paid on {new Date(salary.paidAt).toLocaleDateString("en-IN")}
-                            {salary.paidBy ? ` · by ${salary.paidBy}` : ""}
-                          </p>
-                        )}
-                      </article>
-                    ))
+                          <div className="salary-actions">
+                            {salary.status === "pending" && canApproveOrPay && (
+                              <button className="save-row-btn" onClick={() => handleAction("POST", `/salaries/${salary.id}/approve`)}>
+                                Approve
+                              </button>
+                            )}
+                            {salary.status === "approved" && (isAdmin || isAccountant || hasPerm("salary", "approve")) && (
+                              <button className="btn-primary" onClick={() => handleAction("POST", `/salaries/${salary.id}/pay`)}>
+                                Mark as Paid
+                              </button>
+                            )}
+                            {salary.status !== "paid" && !canApproveOrPay && (
+                              <p className="muted-copy">Only Admin or Accountant can process payment.</p>
+                            )}
+                          </div>
+
+                          {salary.status === "paid" && (
+                            <p className="muted-copy" style={{ marginTop: "12px" }}>
+                              Paid on {new Date(salary.paidAt).toLocaleDateString("en-IN")}
+                              {salary.paidBy ? ` · by ${salary.paidBy}` : ""}
+                            </p>
+                          )}
+                        </article>
+                      );
+                    })
                   ) : (
-                    <div className="task-empty">No salary records found for this period. Click Sync to generate.</div>
+                    <div className="task-empty">No salary records found for this period. Select Month/Year & Mode and click Sync / Calculate Salaries.</div>
                   )}
                 </div>
               </SectionCard>
@@ -3664,7 +3769,7 @@ export default function App() {
                     {months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
                   </select>
                   <select value={salaryYear} onChange={(e) => setSalaryYear(Number(e.target.value))}>
-                    {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
+                    {[2024, 2025, 2026, 2027].map(y => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </div>
 
@@ -3683,8 +3788,19 @@ export default function App() {
                         </div>
 
                         <div className="project-block">
-                          <strong>Days Logged & Base Wage</strong>
-                          <p>{salary.workUnits} days @ {currency(salary.dailyWage)} = {currency(salary.baseAmount)}</p>
+                          <strong>Hours & Days Worked</strong>
+                          <p>
+                            {salary.totalWorkedDuration || "0h 00m"} ({Number(salary.totalWorkedHours || 0)} hrs) · {salary.daysPresent ?? salary.workUnits} days ({salary.workUnits} units)
+                          </p>
+                        </div>
+
+                        <div className="project-block">
+                          <strong>Base Pay Calculation</strong>
+                          <p>
+                            {salary.payBasis === "hours"
+                              ? `${Number(salary.totalWorkedHours || 0)} hrs @ ${currency(salary.hourlyRate || 0)}/hr = ${currency(salary.baseAmount)}`
+                              : `${salary.workUnits} days @ ${currency(salary.dailyWage || 0)} = ${currency(salary.baseAmount)}`}
+                          </p>
                         </div>
 
                         <div className="project-block">
@@ -3853,6 +3969,10 @@ export default function App() {
                     <input name="dailyWage" type="number" placeholder="Daily wage amount" required />
                   </div>
                   <div className="form-group">
+                    <label>Hourly Rate (₹/hr — optional)</label>
+                    <input name="hourlyRate" type="number" placeholder="Auto: Daily Wage ÷ 8 if blank" />
+                  </div>
+                  <div className="form-group">
                     <label>Task Assign Access (Admin Permission)</label>
                     <select name="canAssignTasks" defaultValue="false">
                       <option value="false">No (Standard Staff)</option>
@@ -3902,6 +4022,13 @@ export default function App() {
                     ]
                     : []),
                   { key: "dailyWage", label: "Daily Wage", type: "number", render: (row) => currency(row.dailyWage), editable: isAdmin },
+                  {
+                    key: "hourlyRate",
+                    label: "Hourly Rate",
+                    type: "number",
+                    render: (row) => currency(Number(row.hourlyRate) > 0 ? row.hourlyRate : Math.round((Number(row.dailyWage || 0) / 8) * 100) / 100) + "/hr",
+                    editable: isAdmin
+                  },
                   {
                     key: "rfidUid",
                     label: "RFID Card",

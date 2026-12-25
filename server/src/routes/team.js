@@ -82,7 +82,8 @@ teamRouter.post("/", authorize("admin"), (req, res) => {
     rfidUid: normalizedRfidUid,
     attendanceStatus: "Pending Assignment",
     assignedTask: req.body.assignedTask || "",
-    dailyWage: Number(req.body.dailyWage || req.body.salary || 0)
+    dailyWage: Number(req.body.dailyWage || req.body.salary || 0),
+    hourlyRate: req.body.hourlyRate ? Number(req.body.hourlyRate) : 0
   };
   db.staff.unshift(member);
   db.users.unshift({
@@ -118,6 +119,7 @@ teamRouter.put("/:id", requirePermission("team", "edit"), (req, res) => {
       (req.body.rfidUid !== undefined && normalizeRfidUid(req.body.rfidUid) !== normalizeRfidUid(member.rfidUid)) ||
       (req.body.canAssignTasks !== undefined && parseBool(req.body.canAssignTasks) !== Boolean(member.canAssignTasks)) ||
       (req.body.dailyWage !== undefined && Number(req.body.dailyWage) !== Number(member.dailyWage || 0)) ||
+      (req.body.hourlyRate !== undefined && Number(req.body.hourlyRate) !== Number(member.hourlyRate || 0)) ||
       (req.body.salary !== undefined && Number(req.body.salary) !== Number(member.dailyWage || 0)) ||
       Boolean(req.body.password);
     if (restricted) {
@@ -172,7 +174,8 @@ teamRouter.put("/:id", requirePermission("team", "edit"), (req, res) => {
         : member.secondaryCompanyName || "",
     expertise: req.body.expertise ?? member.expertise,
     assignedTask: req.body.assignedTask ?? member.assignedTask,
-    dailyWage: req.body.dailyWage !== undefined ? Number(req.body.dailyWage) : (req.body.salary !== undefined ? Number(req.body.salary) : member.dailyWage)
+    dailyWage: req.body.dailyWage !== undefined ? Number(req.body.dailyWage) : (req.body.salary !== undefined ? Number(req.body.salary) : member.dailyWage),
+    hourlyRate: req.body.hourlyRate !== undefined ? Number(req.body.hourlyRate) : Number(member.hourlyRate || 0)
   });
 
   const linkedUser = db.users.find(

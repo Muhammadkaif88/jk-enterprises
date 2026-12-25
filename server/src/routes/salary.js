@@ -1,74 +1,156 @@
 import express from 'express';
 import { readDb, writeDb, nextId } from '../data/store.js';
 import { requireAuthenticated, requirePermission } from '../middleware/rbac.js';
-import { can } from '../security/permissions.js';
+import { can, resolveUserActiveRoles } from '../security/permissions.js';
+import { getRequestedCompanyId, scopeRecords } from '../services/companyScope.js';
+import { classifyDayApproval, computeWorkedMinutes } from '../services/attendanceStatus.js';
+import { formatWorkedDuration } from '../services/indiaTime.js';
 
 const router = express.Router();
 
 // Helper to map attendance status to work units
-const statusToUnits = (status) => {
-  switch (status) {
-    case 'Present': return 1.0;
-    case 'Three Quarters': return 0.75;
-    case 'Late': return 0.75; // Mapping Late to 0.75 as per user's 3/4 day concept
-    case 'Half Day': return 0.5;
-    case 'Absent': return 0;
-    default: return 1.0; // Default to full day if Present but not specifically mapped
+const statusToUnits = (log, workedMinutes = 0) => {
+  const status = String(log?.status || '');
+  if (status === 'Leave' || status === 'Absent') return 0;
+  if (status === 'Half Day') return 0.5;
+  if (status === 'Three Quarters' || status === 'Late') return 0.75;
+  if (workedMinutes > 0 && !log?.status) {
+    const approval = classifyDayApproval(log, workedMinutes);
+    if (approval === 'Full Day Approved') return 1.0;
+    if (approval === '3/4 Day Approved') return 0.75;
+    if (approval === 'Half Day Approved') return 0.5;
   }
+  return 1.0;
 };
 
-// GET /api/salaries - Get all salaries for a month/year
+function canProcessSalaryPayment(db, req) {
+  const approveCheck = can(db, req.user, 'salary', 'approve', { companyId: req.user?.companyId });
+  const activeRoles = resolveUserActiveRoles(db, req.user || {});
+  const hasAccountantRole = activeRoles.some((r) => r.code === 'accountant');
+  const cat = String(req.user?.staffCategory || '').trim().toLowerCase();
+  return (
+    req.user?.role === 'admin' ||
+    req.user?.isSuperAdmin === true ||
+    cat === 'accountant' ||
+    cat === 'account staff' ||
+    hasAccountantRole ||
+    approveCheck.reason === 'user_allow_override'
+  );
+}
+
+// GET /api/salaries - Get all salaries for a month/year (and company scope)
 router.get('/', requireAuthenticated, (req, res) => {
   const { month, year } = req.query;
   const db = readDb();
+  const requestedCompanyId = getRequestedCompanyId(req);
 
   const salaryView = can(db, req.user, 'salary', 'view', { companyId: req.user?.companyId });
   if (salaryView.reason === 'user_deny_override' || (req.user?.hasExplicitRoles === true && !salaryView.allowed)) {
     return res.status(403).json({ message: 'Access denied: you do not have permission to view salary.' });
   }
 
-  let filtered = db.salaries || [];
-  if (month) filtered = filtered.filter(s => s.month === Number(month));
-  if (year) filtered = filtered.filter(s => s.year === Number(year));
+  let filtered = (db.salaries || []).filter((s) => !s.isDeleted);
+  if (month) filtered = filtered.filter((s) => Number(s.month) === Number(month));
+  if (year) filtered = filtered.filter((s) => Number(s.year) === Number(year));
 
   if (req.user?.role === 'admin' || req.user?.isSuperAdmin || salaryView.scope === 'all') {
-    return res.json(filtered);
+    return res.json(scopeRecords(filtered, requestedCompanyId));
   }
   if (salaryView.allowed && salaryView.scope === 'company') {
-    return res.json(filtered.filter(s => Number(s.companyId) === Number(req.user.companyId)));
+    return res.json(filtered.filter((s) => Number(s.companyId) === Number(req.user.companyId)));
   }
 
   // Ordinary staff without company-wide salary permission only see their own salary
-  const staffMember = db.staff.find(s => String(s.email).toLowerCase() === String(req.user.email).toLowerCase());
+  const staffMember = (db.staff || []).find(
+    (s) => !s.isDeleted && String(s.email || '').toLowerCase() === String(req.user?.email || '').toLowerCase()
+  );
   if (staffMember) {
-    filtered = filtered.filter(s => s.staffId === staffMember.id);
+    filtered = filtered.filter((s) => Number(s.staffId) === Number(staffMember.id));
   } else {
     filtered = [];
   }
   res.json(filtered);
 });
 
-// POST /api/salaries/calculate - Generate/Sync salaries for a month
+// POST /api/salaries/calculate - Generate/Sync salaries for a month (by Hours Worked or Attendance Days)
 router.post('/calculate', requirePermission('salary', 'create'), (req, res) => {
-  const { month, year, companyId } = req.body;
-  if (!month || !year) return res.status(400).json({ message: "Month and year required" });
+  const { month, year, companyId, payBasis, standardHoursPerDay } = req.body;
+  const parsedMonth = Number(month);
+  const parsedYear = Number(year);
+  if (!parsedMonth || parsedMonth < 1 || parsedMonth > 12 || !parsedYear || parsedYear < 2000) {
+    return res.status(400).json({ message: 'Valid month and year are required.' });
+  }
 
   const db = readDb();
-  const staffToProcess = db.staff.filter(s => !companyId || s.companyId === Number(companyId));
-  const logs = db.attendanceLogs.filter(l => {
-    const logDate = new Date(l.date);
-    return (logDate.getMonth() + 1) === Number(month) && logDate.getFullYear() === Number(year);
-  });
+  const normalizedPayBasis = payBasis === 'hours' ? 'hours' : 'days';
+  const stdHours = Math.min(24, Math.max(1, Number(standardHoursPerDay || 8)));
 
-  const updatedSalaries = [...db.salaries];
-  
-  staffToProcess.forEach(staff => {
-    const staffLogs = logs.filter(l => l.staffId === staff.id);
-    const workUnits = staffLogs.reduce((sum, log) => sum + statusToUnits(log.status), 0);
-    
-    // Check if record exists
-    const existingIndex = updatedSalaries.findIndex(s => 
-      s.staffId === staff.id && s.month === Number(month) && s.year === Number(year)
+  const requestedCompanyId =
+    companyId !== undefined && companyId !== null && companyId !== '' ? companyId : getRequestedCompanyId(req);
+  const effectiveCompanyFilter =
+    req.user?.role === 'admin' || req.user?.isSuperAdmin
+      ? requestedCompanyId && requestedCompanyId !== 'all'
+        ? Number(requestedCompanyId)
+        : null
+      : Number(req.user?.companyId || requestedCompanyId);
+
+  if (
+    req.user?.role !== 'admin' &&
+    req.user?.isSuperAdmin !== true &&
+    requestedCompanyId &&
+    requestedCompanyId !== 'all' &&
+    Number(requestedCompanyId) !== Number(req.user?.companyId)
+  ) {
+    return res.status(403).json({ message: 'Cannot calculate salaries outside your assigned company.' });
+  }
+
+  const staffToProcess = (db.staff || []).filter(
+    (s) => !s.isDeleted && (!effectiveCompanyFilter || Number(s.companyId) === Number(effectiveCompanyFilter))
+  );
+
+  const monthPrefix = `${parsedYear}-${String(parsedMonth).padStart(2, '0')}-`;
+  const logs = (db.attendanceLogs || []).filter(
+    (l) => !l.isDeleted && String(l.date || '').startsWith(monthPrefix)
+  );
+
+  const updatedSalaries = [...(db.salaries || [])];
+  const syncedRows = [];
+
+  staffToProcess.forEach((staff) => {
+    const staffLogs = logs.filter((l) => Number(l.staffId) === Number(staff.id));
+    let daysPresent = 0;
+    let leaveDays = 0;
+    let workUnits = 0;
+    let totalWorkedMinutes = 0;
+
+    for (const log of staffLogs) {
+      if (log.status === 'Leave' || log.status === 'Absent') {
+        leaveDays += 1;
+        continue;
+      }
+      daysPresent += 1;
+      const mins = computeWorkedMinutes(log);
+      totalWorkedMinutes += mins;
+      workUnits += statusToUnits(log, mins);
+    }
+
+    workUnits = Number(workUnits.toFixed(2));
+    const totalWorkedHours = Number((totalWorkedMinutes / 60).toFixed(2));
+    const totalWorkedDuration = formatWorkedDuration(totalWorkedMinutes);
+
+    const dailyWage = Number(staff.dailyWage || 0);
+    const hourlyRate =
+      Number(staff.hourlyRate) > 0
+        ? Number(staff.hourlyRate)
+        : Number((dailyWage / stdHours).toFixed(2));
+
+    const baseAmount =
+      normalizedPayBasis === 'hours'
+        ? Math.round(totalWorkedHours * hourlyRate)
+        : Math.round(workUnits * dailyWage * 100) / 100;
+
+    const existingIndex = updatedSalaries.findIndex(
+      (s) => !s.isManual && Number(s.staffId) === Number(staff.id) && Number(s.month) === parsedMonth && Number(s.year) === parsedYear
     );
 
     const salaryData = {
@@ -76,55 +158,79 @@ router.post('/calculate', requirePermission('salary', 'create'), (req, res) => {
       staffName: staff.fullName,
       companyId: staff.companyId,
       companyName: staff.companyName,
-      month: Number(month),
-      year: Number(year),
+      month: parsedMonth,
+      year: parsedYear,
+      payBasis: normalizedPayBasis,
+      standardHoursPerDay: stdHours,
+      daysPresent,
+      leaveDays,
       workUnits,
-      dailyWage: staff.dailyWage || 0,
-      baseAmount: workUnits * (staff.dailyWage || 0),
-      status: 'pending'
+      totalWorkedMinutes,
+      totalWorkedHours,
+      totalWorkedDuration,
+      dailyWage,
+      hourlyRate,
+      baseAmount,
+      syncedAt: new Date().toISOString()
     };
 
     if (existingIndex > -1) {
-      // Only update if not paid
       if (updatedSalaries[existingIndex].status !== 'paid') {
-        updatedSalaries[existingIndex] = { ...updatedSalaries[existingIndex], ...salaryData };
+        const bonus = Number(updatedSalaries[existingIndex].bonus || 0);
+        const deduction = Number(updatedSalaries[existingIndex].deduction || 0);
+        updatedSalaries[existingIndex] = {
+          ...updatedSalaries[existingIndex],
+          ...salaryData,
+          status: updatedSalaries[existingIndex].status || 'pending',
+          finalAmount: Math.max(0, Math.round((baseAmount + bonus - deduction) * 100) / 100)
+        };
       }
+      syncedRows.push(updatedSalaries[existingIndex]);
     } else {
-      updatedSalaries.push({
+      const created = {
         id: nextId(updatedSalaries),
         ...salaryData,
+        status: 'pending',
         bonus: 0,
         deduction: 0,
-        finalAmount: salaryData.baseAmount
-      });
+        finalAmount: baseAmount
+      };
+      updatedSalaries.push(created);
+      syncedRows.push(created);
     }
   });
 
   db.salaries = updatedSalaries;
   writeDb(db);
-  res.json({ message: "Salaries calculated successfully", count: staffToProcess.length });
+  res.json({
+    message: `Salaries synced for ${parsedMonth}/${parsedYear} (${normalizedPayBasis === 'hours' ? 'Hours Worked' : 'Days Worked'})`,
+    count: staffToProcess.length,
+    payBasis: normalizedPayBasis,
+    standardHoursPerDay: stdHours,
+    salaries: syncedRows
+  });
 });
 
 // PATCH /api/salaries/:id - Update salary (manual overrides)
 router.patch('/:id', requirePermission('salary', 'edit'), (req, res) => {
   const db = readDb();
-  const index = db.salaries.findIndex(s => s.id === Number(req.params.id));
-  if (index === -1) return res.status(404).json({ message: "Salary record not found" });
+  const index = (db.salaries || []).findIndex((s) => Number(s.id) === Number(req.params.id));
+  if (index === -1) return res.status(404).json({ message: 'Salary record not found' });
 
-  // Only update if not paid
   if (db.salaries[index].status === 'paid') {
-    return res.status(400).json({ message: "Cannot edit paid salary" });
+    return res.status(400).json({ message: 'Cannot edit paid salary' });
   }
 
-  db.salaries[index] = { ...db.salaries[index], ...req.body };
-  
-  // Re-calculate final amount if not manually provided
+  const next = { ...db.salaries[index], ...req.body };
   if (req.body.bonus !== undefined || req.body.deduction !== undefined || req.body.baseAmount !== undefined) {
-    const s = db.salaries[index];
     if (req.body.finalAmount === undefined) {
-      db.salaries[index].finalAmount = Number(s.baseAmount) + Number(s.bonus || 0) - Number(s.deduction || 0);
+      next.finalAmount = Math.max(
+        0,
+        Math.round((Number(next.baseAmount || 0) + Number(next.bonus || 0) - Number(next.deduction || 0)) * 100) / 100
+      );
     }
   }
+  db.salaries[index] = next;
 
   writeDb(db);
   res.json(db.salaries[index]);
@@ -133,41 +239,49 @@ router.patch('/:id', requirePermission('salary', 'edit'), (req, res) => {
 // POST /api/salaries/:id/approve - Approve salary
 router.post('/:id/approve', requirePermission('salary', 'approve'), (req, res) => {
   const db = readDb();
-  const index = db.salaries.findIndex(s => s.id === Number(req.params.id));
-  if (index === -1) return res.status(404).json({ message: "Salary record not found" });
+  const index = (db.salaries || []).findIndex((s) => Number(s.id) === Number(req.params.id));
+  if (index === -1) return res.status(404).json({ message: 'Salary record not found' });
+
+  if (db.salaries[index].status === 'paid') {
+    return res.status(400).json({ message: 'Salary is already paid' });
+  }
 
   db.salaries[index].status = 'approved';
+  db.salaries[index].approvedAt = new Date().toISOString();
+  db.salaries[index].approvedBy = req.user?.fullName || req.user?.email || 'admin';
   writeDb(db);
   res.json(db.salaries[index]);
 });
 
 // POST /api/salaries/:id/pay - Mark as paid and log finance
-// Only admin or Accountant staffCategory can pay
 router.post('/:id/pay', requirePermission('salary', 'approve'), (req, res) => {
   const db = readDb();
-  const index = db.salaries.findIndex(s => s.id === Number(req.params.id));
-  if (index === -1) return res.status(404).json({ message: "Salary record not found" });
+  const index = (db.salaries || []).findIndex((s) => Number(s.id) === Number(req.params.id));
+  if (index === -1) return res.status(404).json({ message: 'Salary record not found' });
 
-  // Restrict: admin, Accountant, or user explicitly granted salary:approve override
-  const approveCheck = can(db, req.user, 'salary', 'approve', { companyId: req.user?.companyId });
-  if (req.user?.role !== 'admin' && req.user?.staffCategory !== 'Accountant' && approveCheck.reason !== 'user_allow_override') {
-    return res.status(403).json({ message: "Only admin or Accountant can process salary payments." });
+  if (!canProcessSalaryPayment(db, req)) {
+    return res.status(403).json({ message: 'Only admin or Accountant can process salary payments.' });
   }
 
   const salary = db.salaries[index];
-  if (salary.status === 'paid') return res.status(400).json({ message: "Already paid" });
+  if (salary.status === 'paid') return res.status(400).json({ message: 'Already paid' });
 
   db.salaries[index].status = 'paid';
   db.salaries[index].paidAt = new Date().toISOString();
   db.salaries[index].paidBy = req.user?.email || 'admin';
+
+  const hoursNote =
+    Number(salary.totalWorkedHours || 0) > 0
+      ? ` — ${salary.totalWorkedHours} hrs / ${salary.daysPresent ?? salary.workUnits} days`
+      : '';
 
   const financeEntry = {
     id: nextId(db.finance),
     companyId: salary.companyId,
     companyName: salary.companyName,
     transactionType: 'expense',
-    amount: salary.finalAmount,
-    description: `Salary Payment - ${salary.staffName} (${salary.month}/${salary.year})`,
+    amount: Number(salary.finalAmount || 0),
+    description: `Salary Payment - ${salary.staffName} (${salary.month}/${salary.year}${hoursNote})`,
     category: 'Salary',
     entryDate: new Date().toISOString().slice(0, 10),
     createdAt: new Date().toISOString()
@@ -182,20 +296,20 @@ router.post('/:id/pay', requirePermission('salary', 'approve'), (req, res) => {
 router.post('/manual-pay', requirePermission('salary', 'approve'), (req, res) => {
   const db = readDb();
 
-  const approveCheck = can(db, req.user, 'salary', 'approve', { companyId: req.user?.companyId });
-  if (req.user?.role !== 'admin' && req.user?.staffCategory !== 'Accountant' && approveCheck.reason !== 'user_allow_override') {
-    return res.status(403).json({ message: "Only admin or Accountant can process payments." });
+  if (!canProcessSalaryPayment(db, req)) {
+    return res.status(403).json({ message: 'Only admin or Accountant can process payments.' });
   }
 
   const { staffId, companyId, amount, reason, paymentType } = req.body;
   if (!staffId || !amount || !reason) {
-    return res.status(400).json({ message: "staffId, amount, and reason are required." });
+    return res.status(400).json({ message: 'staffId, amount, and reason are required.' });
   }
 
-  const staff = db.staff.find(s => s.id === Number(staffId));
-  if (!staff) return res.status(404).json({ message: "Staff not found." });
+  const staff = (db.staff || []).find((s) => !s.isDeleted && Number(s.id) === Number(staffId));
+  if (!staff) return res.status(404).json({ message: 'Staff not found.' });
 
-  const company = db.companies.find(c => c.id === Number(companyId || staff.companyId));
+  const targetCompanyId = companyId && companyId !== 'all' ? Number(companyId) : Number(staff.companyId);
+  const company = (db.companies || []).find((c) => Number(c.id) === targetCompanyId);
 
   const payment = {
     id: nextId(db.salaries),
@@ -215,8 +329,13 @@ router.post('/manual-pay', requirePermission('salary', 'approve'), (req, res) =>
     paidAt: new Date().toISOString(),
     paidBy: req.user?.email || 'admin',
     isManual: true,
+    daysPresent: 0,
+    totalWorkedHours: 0,
+    totalWorkedMinutes: 0,
+    totalWorkedDuration: '0h 00m',
     workUnits: 0,
-    dailyWage: 0
+    dailyWage: 0,
+    hourlyRate: 0
   };
 
   db.salaries.push(payment);
@@ -239,3 +358,4 @@ router.post('/manual-pay', requirePermission('salary', 'approve'), (req, res) =>
 });
 
 export const salaryRouter = router;
+export default router;
