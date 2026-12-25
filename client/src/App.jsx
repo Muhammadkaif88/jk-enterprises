@@ -6,7 +6,10 @@ import SettingsWorkspace from "./SettingsWorkspace";
 import RevenueWorkspace from "./RevenueWorkspace";
 import ExecutiveDashboardWorkspace from "./ExecutiveDashboardWorkspace";
 import GlobalSearchModal from "./GlobalSearchModal";
-import NotificationCenterDrawer, { computeTaskAlerts } from "./NotificationCenterDrawer";
+import NotificationCenterDrawer, {
+  computeFinancialAndPaymentAlerts,
+  computeTaskAlerts
+} from "./NotificationCenterDrawer";
 import MonthlyAttendanceSummary from "./MonthlyAttendanceSummary";
 import RfidAttendanceWorkspace from "./RfidAttendanceWorkspace";
 import CapitalLoansWorkspace from "./CapitalLoansWorkspace";
@@ -1948,7 +1951,7 @@ export default function App() {
         allowFetch("staffTracking") ? apiSafe("/staff-tracking/summary", null) : Promise.resolve(null),
         allowFetch("tasks") ? apiSafe("/tasks", []) : Promise.resolve([]),
         allowFetch("printOrders") ? apiSafe("/print-orders", []) : Promise.resolve([]),
-        allowFetch("printOrders") && canManagePeople ? apiSafe("/print-orders/alerts", []) : Promise.resolve([]),
+        allowFetch("printOrders") ? apiSafe("/print-orders/alerts", []) : Promise.resolve([]),
         allowFetch("projects") ? apiSafe("/projects/drive-status", { configured: false, mode: null }) : Promise.resolve({ configured: false, mode: null })
       ]);
 
@@ -2163,22 +2166,48 @@ export default function App() {
 
   const restrictedFinance = !canViewFinance;
   const canManageTasks =
-    role === "admin" ||
-    role === "manager" ||
+    isAdmin ||
+    hasPerm("tasks", "create") ||
+    hasPerm("tasks", "assign") ||
+    (!rbacState && role === "manager") ||
     Boolean(user?.canAssignTasks) ||
     Boolean(currentStaffMember?.canAssignTasks);
+  const canViewFinancialAlerts =
+    isAdmin ||
+    role === "manager" ||
+    isAccountant ||
+    staffCategory === "Account Staff" ||
+    hasPerm("investment", "view");
   const [loanReminderDismissed, setLoanReminderDismissed] = useState(false);
   const taskAlerts = useMemo(
     () => computeTaskAlerts(tasks, currentStaffMember, canManageTasks),
     [tasks, currentStaffMember, canManageTasks]
   );
   const loanAlerts = useMemo(
-    () => (canViewFinance ? loansData?.alerts || [] : []),
-    [canViewFinance, loansData]
+    () => (canViewFinancialAlerts ? loansData?.alerts || [] : []),
+    [canViewFinancialAlerts, loansData]
   );
-  const totalBellAlerts = taskAlerts.length + loanAlerts.length;
+  const financialBellAlerts = useMemo(
+    () =>
+      computeFinancialAndPaymentAlerts({
+        canViewFinancialAlerts,
+        loanAlerts,
+        billing,
+        salaries,
+        printAlerts
+      }),
+    [canViewFinancialAlerts, loanAlerts, billing, salaries, printAlerts]
+  );
+  const totalBellAlerts = taskAlerts.length + financialBellAlerts.length;
   const myTaskReminders = useMemo(
-    () => taskAlerts.filter((a) => a.id.startsWith("TASK-OVERDUE-") || a.id.startsWith("TASK-DUE-") || a.id.startsWith("TASK-NEW-")),
+    () =>
+      taskAlerts.filter(
+        (a) =>
+          a.id.startsWith("TASK-OVERDUE-") ||
+          a.id.startsWith("TASK-DUE-") ||
+          a.id.startsWith("TASK-NEW-") ||
+          a.id.startsWith("TASK-DONE-MY-")
+      ),
     [taskAlerts]
   );
   const filteredInventory = useMemo(() => {
@@ -2788,9 +2817,11 @@ export default function App() {
           onClose={() => setIsNotificationCenterOpen(false)}
           inventory={inventory}
           billing={billing}
-          accounting={finance}
+          salaries={salaries}
+          printAlerts={printAlerts}
           tasks={tasks}
           loanAlerts={loanAlerts}
+          canViewFinancialAlerts={canViewFinancialAlerts}
           currentStaffMember={currentStaffMember}
           canManageTasks={canManageTasks}
           onNavigateSection={(sectionId) => {

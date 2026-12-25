@@ -123,6 +123,7 @@ tasksRouter.post("/", requirePermission("tasks", "view"), (req, res) => {
     dueDate: req.body.dueDate || "",
     checklist,
     assignedBy: req.user?.fullName || "Admin",
+    assignedAt: new Date().toISOString(),
     ...buildAssigneeData(db, req.body.assigneeId, req.body.secondaryAssigneeId),
     createdAt: new Date().toISOString()
   };
@@ -168,6 +169,10 @@ tasksRouter.put("/:id", requirePermission("tasks", "view"), (req, res) => {
         return res.status(403).json({ message: "Employee accounts can only move tasks to In Progress or Review." });
       }
       task.status = nextStatus;
+      if (nextStatus === "review") {
+        task.submittedAt = new Date().toISOString();
+        task.submittedBy = req.user?.fullName || req.user?.email || "Staff";
+      }
     } else if (checklistChanged) {
       // Auto-move from 'todo' to 'in-progress' when the first step is checked off
       const anyDone = (task.checklist || []).some((step) => step.done);
@@ -178,11 +183,16 @@ tasksRouter.put("/:id", requirePermission("tasks", "view"), (req, res) => {
       return res.status(403).json({ message: "Employee accounts can only update task progress or checklist." });
     }
 
+    task.updatedAt = new Date().toISOString();
     writeDb(db);
     return res.json(task);
   }
 
   const nextCompany = req.body.companyId ? resolveCompany(db, req.body.companyId) : null;
+  const prevStatus = task.status;
+  const nextStatus = req.body.status ?? task.status;
+  const nowIso = new Date().toISOString();
+  const actorName = req.user?.fullName || req.user?.email || "Admin";
 
   Object.assign(task, {
     companyId: nextCompany ? nextCompany.id : task.companyId,
@@ -191,9 +201,26 @@ tasksRouter.put("/:id", requirePermission("tasks", "view"), (req, res) => {
     projectName: req.body.projectName ?? task.projectName,
     description: req.body.description ?? task.description,
     priority: req.body.priority ?? task.priority,
-    status: req.body.status ?? task.status,
+    status: nextStatus,
     startDate: req.body.startDate ?? task.startDate,
     dueDate: req.body.dueDate ?? task.dueDate,
+    updatedAt: nowIso,
+    ...(nextStatus === "done" && prevStatus !== "done"
+      ? {
+          completedAt: nowIso,
+          completedBy: actorName,
+          approvedAt: nowIso,
+          approvedBy: actorName
+        }
+      : {}),
+    ...(nextStatus !== "done" && prevStatus === "done"
+      ? {
+          completedAt: null,
+          completedBy: "",
+          approvedAt: null,
+          approvedBy: ""
+        }
+      : {}),
     ...(req.body.checklist !== undefined || req.body.checklistText !== undefined
       ? { checklist: normalizeChecklistInput(req.body.checklist ?? req.body.checklistText) }
       : {}),

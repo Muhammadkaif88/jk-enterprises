@@ -129,8 +129,10 @@ export function seedDefaultRbac(db) {
   }
   if (!Array.isArray(db.rolePermissions) || db.rolePermissions.length === 0) {
     db.rolePermissions = buildDefaultRolePermissions();
-  } else {
-    // Ensure newly introduced system modules (like "rfid") are granted to Super Admin & Admin on existing DBs
+    if (!db.systemSettings) db.systemSettings = {};
+    db.systemSettings.rbacSeedVersion = 2;
+  } else if (Number(db.systemSettings?.rbacSeedVersion || 1) < 2) {
+    // One-time upgrade backfill for newly added modules/grants (never re-adds after admin edits)
     for (const roleId of [1, 2]) {
       for (const action of PERMISSION_ACTIONS) {
         if (!db.rolePermissions.some((rp) => Number(rp.roleId) === roleId && rp.moduleKey === "rfid" && rp.action === action)) {
@@ -138,6 +140,13 @@ export function seedDefaultRbac(db) {
         }
       }
     }
+    for (const action of ["view", "create", "edit"]) {
+      if (!db.rolePermissions.some((rp) => Number(rp.roleId) === 4 && rp.moduleKey === "investment" && rp.action === action)) {
+        db.rolePermissions.push({ roleId: 4, moduleKey: "investment", action, scope: "company" });
+      }
+    }
+    if (!db.systemSettings) db.systemSettings = {};
+    db.systemSettings.rbacSeedVersion = 2;
   }
   if (!Array.isArray(db.userRoles)) {
     db.userRoles = [];
