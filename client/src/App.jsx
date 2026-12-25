@@ -1668,6 +1668,8 @@ export default function App() {
   const [salaries, setSalaries] = useState([]);
   const [salaryMonth, setSalaryMonth] = useState(new Date().getMonth() + 1);
   const [salaryYear, setSalaryYear] = useState(new Date().getFullYear());
+  const salaryPeriodRef = useRef({ month: salaryMonth, year: salaryYear });
+  salaryPeriodRef.current = { month: salaryMonth, year: salaryYear };
   const [salaryPayBasis, setSalaryPayBasis] = useState("hours");
   const [salaryStdHours, setSalaryStdHours] = useState(8);
   const [salarySyncBusy, setSalarySyncBusy] = useState(false);
@@ -2012,7 +2014,8 @@ export default function App() {
         setPendingUsers([]);
       }
 
-      const salaryData = await apiSafe(`/salaries?month=${salaryMonth}&year=${salaryYear}`, []);
+      const { month: activeSalMonth, year: activeSalYear } = salaryPeriodRef.current;
+      const salaryData = await apiSafe(`/salaries?month=${activeSalMonth}&year=${activeSalYear}`, []);
       setSalaries(salaryData);
 
       if (activeSection === "investments" && allowFetch("investment") && selectedInvestorId) {
@@ -2037,11 +2040,13 @@ export default function App() {
   useEffect(() => {
     if (!token || role === "investor" || staffCategory === "Investor") return;
     let active = true;
-    apiSafe(`/salaries?month=${salaryMonth}&year=${salaryYear}`, []).then((rows) => {
-      if (active && Array.isArray(rows)) {
-        setSalaries(rows);
-      }
-    });
+    api(`/salaries?month=${salaryMonth}&year=${salaryYear}`)
+      .catch(() => [])
+      .then((rows) => {
+        if (active && Array.isArray(rows)) {
+          setSalaries(rows);
+        }
+      });
     return () => {
       active = false;
     };
@@ -3578,7 +3583,17 @@ export default function App() {
                 </div>
 
                 {salaries.length > 0 && (
-                  <div className="salary-metrics" style={{ marginTop: "18px", padding: "12px 16px", background: "var(--surface-alt, #f8fafc)", borderRadius: "12px", border: "1px solid var(--border)" }}>
+                  <div
+                    className="salary-metrics"
+                    style={{
+                      marginTop: "18px",
+                      padding: "12px 16px",
+                      background: "var(--surface-alt, #f8fafc)",
+                      borderRadius: "12px",
+                      border: "1px solid var(--border)",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))"
+                    }}
+                  >
                     <div className="salary-metric">
                       <span>Staff / Entries</span>
                       <strong>{salaries.filter((s) => !s.isManual).length} staff ({salaries.length} rows)</strong>
@@ -3640,15 +3655,17 @@ export default function App() {
                             <div className="salary-metrics" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
                               <div className="salary-metric">
                                 <span>Hours Worked</span>
-                                <strong>
-                                  {salary.totalWorkedDuration || "0h 00m"} ({Number(salary.totalWorkedHours || 0)} hrs)
-                                </strong>
+                                <strong>{salary.totalWorkedDuration || "0h 00m"}</strong>
+                                <small style={{ color: "var(--muted)", fontSize: "11px" }}>
+                                  {Number(salary.totalWorkedHours || 0)} hrs
+                                </small>
                               </div>
                               <div className="salary-metric">
                                 <span>Days Worked</span>
-                                <strong>
-                                  {salary.daysPresent ?? salary.workUnits} days ({salary.workUnits} units)
-                                </strong>
+                                <strong>{salary.daysPresent ?? salary.workUnits} days</strong>
+                                <small style={{ color: "var(--muted)", fontSize: "11px" }}>
+                                  {salary.workUnits} units
+                                </small>
                               </div>
                               <div className="salary-metric">
                                 <span>{isHourMode ? "Hourly Rate" : "Per Day"}</span>
