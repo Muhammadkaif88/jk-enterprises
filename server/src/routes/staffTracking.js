@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authorize, requirePermission } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 import { syncAttendanceStatuses } from "../services/attendanceStatus.js";
@@ -409,7 +409,7 @@ staffTrackingRouter.post("/rfid/scan", (req, res) => {
   return res.status(result.statusCode).json(result.payload);
 });
 
-staffTrackingRouter.get("/rfid/config", authorize("admin"), (req, res) => {
+staffTrackingRouter.get("/rfid/config", requirePermission("rfid", "view"), (req, res) => {
   const db = readDb();
   const companyId = getRequestedCompanyId(req);
   const rfidSettings = normalizeRfidSettings(db.systemSettings?.rfidAttendance || {});
@@ -449,7 +449,7 @@ staffTrackingRouter.get("/rfid/config", authorize("admin"), (req, res) => {
   });
 });
 
-staffTrackingRouter.put("/rfid/config", authorize("admin"), (req, res) => {
+staffTrackingRouter.put("/rfid/config", requirePermission("rfid", "manage_settings"), (req, res) => {
   const db = readDb();
   if (!db.systemSettings) db.systemSettings = {};
   const current = normalizeRfidSettings(db.systemSettings.rfidAttendance || {});
@@ -491,7 +491,7 @@ staffTrackingRouter.put("/rfid/config", authorize("admin"), (req, res) => {
   });
 });
 
-staffTrackingRouter.post("/rfid/devices", authorize("admin"), (req, res) => {
+staffTrackingRouter.post("/rfid/devices", requirePermission("rfid", "create"), (req, res) => {
   const db = readDb();
   if (!db.systemSettings) db.systemSettings = {};
   const current = normalizeRfidSettings(db.systemSettings.rfidAttendance || {});
@@ -541,7 +541,7 @@ staffTrackingRouter.post("/rfid/devices", authorize("admin"), (req, res) => {
   });
 });
 
-staffTrackingRouter.delete("/rfid/devices/:id", authorize("admin"), (req, res) => {
+staffTrackingRouter.delete("/rfid/devices/:id", requirePermission("rfid", "delete"), (req, res) => {
   const db = readDb();
   if (!db.systemSettings) db.systemSettings = {};
   const current = normalizeRfidSettings(db.systemSettings.rfidAttendance || {});
@@ -569,7 +569,7 @@ staffTrackingRouter.delete("/rfid/devices/:id", authorize("admin"), (req, res) =
   res.status(204).send();
 });
 
-staffTrackingRouter.put("/rfid/assign", authorize("admin"), (req, res) => {
+staffTrackingRouter.put("/rfid/assign", requirePermission("rfid", "edit"), (req, res) => {
   const db = readDb();
   const staffId = Number(req.body?.staffId);
   const member = (db.staff || []).find((s) => Number(s.id) === staffId && s.isDeleted !== true);
@@ -617,7 +617,7 @@ staffTrackingRouter.put("/rfid/assign", authorize("admin"), (req, res) => {
   });
 });
 
-staffTrackingRouter.post("/rfid/simulate", authorize("admin"), (req, res) => {
+staffTrackingRouter.post("/rfid/simulate", requirePermission("rfid", "create"), (req, res) => {
   const db = readDb();
   const cardUid = req.body?.cardUid ?? req.body?.uid ?? "";
   const nowDate = req.body?.simulatedTimeIso ? new Date(req.body.simulatedTimeIso) : new Date();

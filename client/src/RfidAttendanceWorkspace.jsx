@@ -136,9 +136,11 @@ export default function RfidAttendanceWorkspace({
   companies = [],
   selectedCompany = "all",
   isAdmin = false,
+  canManageRfid = false,
   refreshAll,
   SectionCard
 }) {
+  const canEditRfid = Boolean(isAdmin || canManageRfid);
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [config, setConfig] = useState(null);
@@ -376,7 +378,7 @@ export default function RfidAttendanceWorkspace({
                 <label className="loan-checkbox-inline">
                   <input
                     type="checkbox"
-                    disabled={!isAdmin}
+                    disabled={!canEditRfid}
                     checked={rulesForm.enabled}
                     onChange={(e) => setRulesForm((prev) => ({ ...prev, enabled: e.target.checked }))}
                   />
@@ -390,7 +392,7 @@ export default function RfidAttendanceWorkspace({
                   type="number"
                   min="0"
                   max="240"
-                  disabled={!isAdmin}
+                  disabled={!canEditRfid}
                   value={rulesForm.cooldownMinutes}
                   onChange={(e) => setRulesForm((prev) => ({ ...prev, cooldownMinutes: e.target.value }))}
                 />
@@ -402,7 +404,7 @@ export default function RfidAttendanceWorkspace({
                   type="number"
                   min="0"
                   max="23"
-                  disabled={!isAdmin}
+                  disabled={!canEditRfid}
                   value={rulesForm.graceHour}
                   onChange={(e) => setRulesForm((prev) => ({ ...prev, graceHour: e.target.value }))}
                 />
@@ -414,7 +416,7 @@ export default function RfidAttendanceWorkspace({
                   type="number"
                   min="0"
                   max="59"
-                  disabled={!isAdmin}
+                  disabled={!canEditRfid}
                   value={rulesForm.graceMinute}
                   onChange={(e) => setRulesForm((prev) => ({ ...prev, graceMinute: e.target.value }))}
                 />
@@ -424,7 +426,7 @@ export default function RfidAttendanceWorkspace({
                 <label className="loan-checkbox-inline">
                   <input
                     type="checkbox"
-                    disabled={!isAdmin}
+                    disabled={!canEditRfid}
                     checked={rulesForm.allowLaterCheckoutUpdate}
                     onChange={(e) => setRulesForm((prev) => ({ ...prev, allowLaterCheckoutUpdate: e.target.checked }))}
                   />
@@ -432,12 +434,12 @@ export default function RfidAttendanceWorkspace({
                 </label>
               </div>
 
-              {isAdmin ? (
+              {canEditRfid ? (
                 <div className="form-group">
                   <button type="submit" className="save-row-btn">Save RFID Rules</button>
                 </div>
               ) : (
-                <p className="muted-copy wide">Only Admin accounts can change scanner rules or register devices.</p>
+                <p className="muted-copy wide">Only Admin or RBAC-authorized accounts can change scanner rules or register devices.</p>
               )}
             </form>
           </SectionCard>
@@ -462,7 +464,7 @@ export default function RfidAttendanceWorkspace({
               </div>
             ) : null}
 
-            {isAdmin ? (
+            {canEditRfid ? (
               <form className="form-grid" onSubmit={handleCreateDevice} style={{ marginBottom: "14px" }}>
                 <div className="form-group">
                   <label>Scanner Name</label>
@@ -499,7 +501,7 @@ export default function RfidAttendanceWorkspace({
                       <th>Company</th>
                       <th>Key Preview</th>
                       <th>Last Seen / UID</th>
-                      {isAdmin ? <th>Action</th> : null}
+                      {canEditRfid ? <th>Action</th> : null}
                     </tr>
                   </thead>
                   <tbody>
@@ -511,7 +513,7 @@ export default function RfidAttendanceWorkspace({
                         <td>
                           {dev.lastSeenAt ? `${dev.lastSeenAt.slice(0, 16).replace("T", " ")} (${dev.lastScanUid || "—"})` : "Never"}
                         </td>
-                        {isAdmin ? (
+                        {canEditRfid ? (
                           <td>
                             <button type="button" className="cancel-row-btn" onClick={() => handleDeleteDevice(dev.id)}>
                               Revoke
@@ -535,7 +537,7 @@ export default function RfidAttendanceWorkspace({
                     <th>Staff Name</th>
                     <th>Company</th>
                     <th>RFID Card UID (Hex)</th>
-                    {isAdmin ? <th>Assign / Clear</th> : null}
+                    {canEditRfid ? <th>Assign / Clear</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -549,7 +551,7 @@ export default function RfidAttendanceWorkspace({
                       <td>
                         <input
                           value={uidDrafts[member.id] ?? member.rfidUid ?? ""}
-                          disabled={!isAdmin}
+                          disabled={!canEditRfid}
                           onChange={(e) =>
                             setUidDrafts((prev) => ({
                               ...prev,
@@ -560,7 +562,7 @@ export default function RfidAttendanceWorkspace({
                           style={{ maxWidth: "180px", fontFamily: "monospace" }}
                         />
                       </td>
-                      {isAdmin ? (
+                      {canEditRfid ? (
                         <td>
                           <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
                             <button

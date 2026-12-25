@@ -9,6 +9,7 @@ export const ERP_MODULES = [
   { key: "notes", name: "Idea Lab", category: "operations", isSystem: false, sortOrder: 60 },
   { key: "team", name: "Team & Users", category: "hr", isSystem: false, sortOrder: 70 },
   { key: "staffTracking", name: "Staff Tracking", category: "hr", isSystem: false, sortOrder: 80 },
+  { key: "rfid", name: "RFID & Scanner Control", category: "hr", isSystem: false, sortOrder: 85 },
   { key: "salary", name: "Salary & Payroll", category: "hr", isSystem: false, sortOrder: 90 },
   { key: "tasks", name: "Tasks & Checklists", category: "operations", isSystem: false, sortOrder: 100 },
   { key: "revenue", name: "Revenue Analytics", category: "finance", isSystem: false, sortOrder: 110 },
@@ -128,6 +129,15 @@ export function seedDefaultRbac(db) {
   }
   if (!Array.isArray(db.rolePermissions) || db.rolePermissions.length === 0) {
     db.rolePermissions = buildDefaultRolePermissions();
+  } else {
+    // Ensure newly introduced system modules (like "rfid") are granted to Super Admin & Admin on existing DBs
+    for (const roleId of [1, 2]) {
+      for (const action of PERMISSION_ACTIONS) {
+        if (!db.rolePermissions.some((rp) => Number(rp.roleId) === roleId && rp.moduleKey === "rfid" && rp.action === action)) {
+          db.rolePermissions.push({ roleId, moduleKey: "rfid", action, scope: roleId === 1 ? "all" : "company" });
+        }
+      }
+    }
   }
   if (!Array.isArray(db.userRoles)) {
     db.userRoles = [];

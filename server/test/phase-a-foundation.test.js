@@ -403,5 +403,27 @@ describe("Phase A Foundation: Dynamic RBAC, Audit Logs, S8 Server Data, Optimist
       { token: adminToken }
     );
     assert.equal((await api.get("/billing", { token: techToken })).status, 403);
+
+    // 5. RFID module is Admin-only by default, but Admin can optionally delegate via RBAC later and revoke it back
+    await api.put(
+      `/rbac/users/${mgrEntry.id}/permissions`,
+      {
+        roleIds: [3],
+        overrides: [{ moduleKey: "rfid", action: "view", effect: "allow", scope: "company" }]
+      },
+      { token: adminToken }
+    );
+    assert.equal((await api.get("/staff-tracking/rfid/config", { token: managerToken })).status, 200);
+    assert.equal(
+      (await api.post("/staff-tracking/rfid/simulate", { cardUid: "AABBCCDD" }, { token: managerToken })).status,
+      403
+    );
+
+    await api.put(
+      `/rbac/users/${mgrEntry.id}/permissions`,
+      { roleIds: [3], overrides: [] },
+      { token: adminToken }
+    );
+    assert.equal((await api.get("/staff-tracking/rfid/config", { token: managerToken })).status, 403);
   });
 });

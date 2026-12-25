@@ -4016,12 +4016,17 @@ export default function App() {
                   </div>
                 </div>
 
-                {canManagePeople ? (
+                {(isAdmin || hasPerm("rfid", "view")) ? (
                   <RfidAttendanceWorkspace
                     api={api}
                     companies={companies}
                     selectedCompany={selectedCompany}
                     isAdmin={isAdmin}
+                    canManageRfid={
+                      hasPerm("rfid", "edit") ||
+                      hasPerm("rfid", "create") ||
+                      hasPerm("rfid", "manage_settings")
+                    }
                     refreshAll={refreshAll}
                     SectionCard={SectionCard}
                   />
