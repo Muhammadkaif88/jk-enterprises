@@ -63,7 +63,8 @@ export function authenticate(req) {
   if (!user || user.approvalStatus !== "approved" || isAccountDisabled(db, user)) {
     return null;
   }
-  if (user.sessionsValidAfter && payload.iat * 1000 < Date.parse(user.sessionsValidAfter)) {
+  const issuedAtMs = Number(payload.iatMs || payload.iat * 1000);
+  if (user.sessionsValidAfter && issuedAtMs < Date.parse(user.sessionsValidAfter)) {
     return null;
   }
 

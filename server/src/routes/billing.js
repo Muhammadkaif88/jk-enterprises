@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 
@@ -127,13 +127,13 @@ function applyBillingEffects(db, bill) {
   }
 }
 
-billingRouter.get("/", authorize("manager"), (req, res) => {
+billingRouter.get("/", requirePermission("billing", "view"), (req, res) => {
   const db = readDb();
   const active = db.billing.filter((entry) => !entry.isDeleted);
   res.json(scopeRecords(active, getRequestedCompanyId(req)));
 });
 
-billingRouter.post("/", authorize("technician"), (req, res) => {
+billingRouter.post("/", requirePermission("billing", "create"), (req, res) => {
   const db = readDb();
   const company = resolveCompany(db, req.body.companyId);
   if (!company) {
@@ -173,7 +173,7 @@ billingRouter.post("/", authorize("technician"), (req, res) => {
   res.status(201).json(bill);
 });
 
-billingRouter.put("/:id", authorize("technician"), (req, res) => {
+billingRouter.put("/:id", requirePermission("billing", "edit"), (req, res) => {
   const db = readDb();
   const bill = db.billing.find((entry) => entry.id === Number(req.params.id));
   if (!bill) {
@@ -208,7 +208,7 @@ billingRouter.put("/:id", authorize("technician"), (req, res) => {
   res.json(bill);
 });
 
-billingRouter.delete("/:id", authorize("technician"), (req, res) => {
+billingRouter.delete("/:id", requirePermission("billing", "delete"), (req, res) => {
   const db = readDb();
   const bill = db.billing.find((entry) => entry.id === Number(req.params.id));
   if (!bill) {

@@ -1,17 +1,17 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 
 export const financeRouter = Router();
 
-financeRouter.get("/", authorize("investor"), (req, res) => {
+financeRouter.get("/", requirePermission("accounting", "view"), (req, res) => {
   const db = readDb();
   const active = db.finance.filter((entry) => !entry.isDeleted);
   res.json(scopeRecords(active, getRequestedCompanyId(req)));
 });
 
-financeRouter.get("/summary", authorize("investor"), (req, res) => {
+financeRouter.get("/summary", requirePermission("accounting", "view"), (req, res) => {
   const db = readDb();
   const allFinance = db.finance.filter((entry) => !entry.isDeleted);
   const scopedFinance = scopeRecords(allFinance, getRequestedCompanyId(req));
@@ -28,6 +28,15 @@ financeRouter.get("/summary", authorize("investor"), (req, res) => {
   const todayLogs = scopedFinance.filter((entry) => (entry.entryDate || entry.createdAt.slice(0, 10)) === todayKey);
   const monthLogs = scopedFinance.filter((entry) => (entry.entryDate || entry.createdAt.slice(0, 10)).startsWith(monthKey));
 
+  const liabilityIn = sumLogs(scopedFinance, "liability_in");
+  const liabilityOut = sumLogs(scopedFinance, "liability_out");
+  const cashBalance =
+    sumLogs(scopedFinance, "income") +
+    liabilityIn -
+    sumLogs(scopedFinance, "purchase") -
+    sumLogs(scopedFinance, "expense") -
+    liabilityOut;
+
   res.json({
     today: {
       income: sumLogs(todayLogs, "income"),
@@ -41,13 +50,18 @@ financeRouter.get("/summary", authorize("investor"), (req, res) => {
       expense: sumLogs(monthLogs, "expense"),
       profit: sumLogs(monthLogs, "income") - sumLogs(monthLogs, "purchase") - sumLogs(monthLogs, "expense")
     },
+    cashFlow: {
+      liabilityIn,
+      liabilityOut,
+      cashBalance
+    },
     recentExpenses: scopedFinance
       .filter((entry) => entry.transactionType === "expense")
       .slice(0, 5)
   });
 });
 
-financeRouter.post("/", authorize("manager"), (req, res) => {
+financeRouter.post("/", requirePermission("accounting", "create"), (req, res) => {
   const db = readDb();
   const company = resolveCompany(db, req.body.companyId);
   if (!company) {
@@ -78,7 +92,7 @@ financeRouter.post("/", authorize("manager"), (req, res) => {
   res.status(201).json(log);
 });
 
-financeRouter.put("/:id", authorize("manager"), (req, res) => {
+financeRouter.put("/:id", requirePermission("accounting", "edit"), (req, res) => {
   const db = readDb();
   const log = db.finance.find((entry) => entry.id === Number(req.params.id));
   if (!log) {
@@ -95,7 +109,7 @@ financeRouter.put("/:id", authorize("manager"), (req, res) => {
   res.json(log);
 });
 
-financeRouter.delete("/:id", authorize("manager"), (req, res) => {
+financeRouter.delete("/:id", requirePermission("accounting", "delete"), (req, res) => {
   const db = readDb();
   const id = Number(req.params.id);
   const entry = db.finance.find((entry) => entry.id === id);

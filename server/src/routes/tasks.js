@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
+import { can } from "../security/permissions.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 
@@ -37,8 +38,19 @@ function resolveRequestStaff(db, req) {
 }
 
 function hasTaskAssignPermission(db, req) {
-  if (req.userRole === "admin" || req.userRole === "manager") {
+  if (req.user?.role === "admin" || req.user?.isSuperAdmin === true) {
     return true;
+  }
+  const createCheck = can(db, req.user, "tasks", "create", { companyId: req.user?.companyId });
+  const assignCheck = can(db, req.user, "tasks", "assign", { companyId: req.user?.companyId });
+  if (createCheck.reason === "user_deny_override" || assignCheck.reason === "user_deny_override") {
+    return false;
+  }
+  if (createCheck.allowed || assignCheck.allowed) {
+    return true;
+  }
+  if (req.user?.hasExplicitRoles === true) {
+    return false;
   }
   if (req.user?.canAssignTasks === true) {
     return true;
@@ -77,13 +89,13 @@ function normalizeChecklistInput(raw) {
 
 export const tasksRouter = Router();
 
-tasksRouter.get("/", authorize("technician"), (req, res) => {
+tasksRouter.get("/", requirePermission("tasks", "view"), (req, res) => {
   const db = readDb();
   const active = db.tasks.filter((entry) => !entry.isDeleted);
   res.json(scopeRecords(active, getRequestedCompanyId(req)));
 });
 
-tasksRouter.post("/", authorize("technician"), (req, res) => {
+tasksRouter.post("/", requirePermission("tasks", "view"), (req, res) => {
   const db = readDb();
   if (!hasTaskAssignPermission(db, req)) {
     return res.status(403).json({
@@ -111,6 +123,7 @@ tasksRouter.post("/", authorize("technician"), (req, res) => {
     dueDate: req.body.dueDate || "",
     checklist,
     assignedBy: req.user?.fullName || "Admin",
+    assignedAt: new Date().toISOString(),
     ...buildAssigneeData(db, req.body.assigneeId, req.body.secondaryAssigneeId),
     createdAt: new Date().toISOString()
   };
@@ -120,7 +133,7 @@ tasksRouter.post("/", authorize("technician"), (req, res) => {
   res.status(201).json(task);
 });
 
-tasksRouter.put("/:id", authorize("technician"), (req, res) => {
+tasksRouter.put("/:id", requirePermission("tasks", "view"), (req, res) => {
   const db = readDb();
   const task = db.tasks.find((entry) => entry.id === Number(req.params.id));
   if (!task) {
@@ -156,6 +169,10 @@ tasksRouter.put("/:id", authorize("technician"), (req, res) => {
         return res.status(403).json({ message: "Employee accounts can only move tasks to In Progress or Review." });
       }
       task.status = nextStatus;
+      if (nextStatus === "review") {
+        task.submittedAt = new Date().toISOString();
+        task.submittedBy = req.user?.fullName || req.user?.email || "Staff";
+      }
     } else if (checklistChanged) {
       // Auto-move from 'todo' to 'in-progress' when the first step is checked off
       const anyDone = (task.checklist || []).some((step) => step.done);
@@ -166,11 +183,16 @@ tasksRouter.put("/:id", authorize("technician"), (req, res) => {
       return res.status(403).json({ message: "Employee accounts can only update task progress or checklist." });
     }
 
+    task.updatedAt = new Date().toISOString();
     writeDb(db);
     return res.json(task);
   }
 
   const nextCompany = req.body.companyId ? resolveCompany(db, req.body.companyId) : null;
+  const prevStatus = task.status;
+  const nextStatus = req.body.status ?? task.status;
+  const nowIso = new Date().toISOString();
+  const actorName = req.user?.fullName || req.user?.email || "Admin";
 
   Object.assign(task, {
     companyId: nextCompany ? nextCompany.id : task.companyId,
@@ -179,9 +201,26 @@ tasksRouter.put("/:id", authorize("technician"), (req, res) => {
     projectName: req.body.projectName ?? task.projectName,
     description: req.body.description ?? task.description,
     priority: req.body.priority ?? task.priority,
-    status: req.body.status ?? task.status,
+    status: nextStatus,
     startDate: req.body.startDate ?? task.startDate,
     dueDate: req.body.dueDate ?? task.dueDate,
+    updatedAt: nowIso,
+    ...(nextStatus === "done" && prevStatus !== "done"
+      ? {
+          completedAt: nowIso,
+          completedBy: actorName,
+          approvedAt: nowIso,
+          approvedBy: actorName
+        }
+      : {}),
+    ...(nextStatus !== "done" && prevStatus === "done"
+      ? {
+          completedAt: null,
+          completedBy: "",
+          approvedAt: null,
+          approvedBy: ""
+        }
+      : {}),
     ...(req.body.checklist !== undefined || req.body.checklistText !== undefined
       ? { checklist: normalizeChecklistInput(req.body.checklist ?? req.body.checklistText) }
       : {}),
@@ -198,9 +237,10 @@ tasksRouter.put("/:id", authorize("technician"), (req, res) => {
   res.json(task);
 });
 
-tasksRouter.delete("/:id", authorize("technician"), (req, res) => {
+tasksRouter.delete("/:id", requirePermission("tasks", "view"), (req, res) => {
   const db = readDb();
-  if (!hasTaskAssignPermission(db, req)) {
+  const canDel = can(db, req.user, "tasks", "delete", { companyId: req.user?.companyId });
+  if (!canDel.allowed && !hasTaskAssignPermission(db, req)) {
     return res.status(403).json({ message: "Only admins, managers, or staff with task-assignment access can delete tasks." });
   }
   const task = db.tasks.find((entry) => entry.id === Number(req.params.id));

@@ -1,7 +1,8 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { readDb } from "../data/store.js";
 import { getRequestedCompanyId, scopeRecords } from "../services/companyScope.js";
+import { buildCapitalLoansSummary } from "../services/loanCalculations.js";
 
 export const overviewRouter = Router();
 
@@ -45,7 +46,7 @@ function bucketByPeriod(items, formatKey) {
   return Array.from(totals.values()).sort((a, b) => a.label.localeCompare(b.label));
 }
 
-overviewRouter.get("/", authorize("investor"), (req, res) => {
+overviewRouter.get("/", requirePermission("overview", "view"), (req, res) => {
   const db = readDb();
   const companyId = getRequestedCompanyId(req);
   const activeFinance = db.finance.filter(entry => !entry.isDeleted);
@@ -56,6 +57,8 @@ overviewRouter.get("/", authorize("investor"), (req, res) => {
   const attendance = scopeRecords(db.attendanceLogs.filter(e => !e.isDeleted), companyId);
   const doubts = scopeRecords(db.doubtClearance.filter(e => !e.isDeleted), companyId);
   const complaints = scopeRecords(db.complaints.filter(e => !e.isDeleted), companyId);
+  const scopedLoans = scopeRecords((db.loans || []).filter(e => !e.isDeleted), companyId);
+  const loanSummary = buildCapitalLoansSummary([], scopedLoans);
 
   const totals = buildTotals(finance);
   const companyBreakdown = db.companies.map((company) => ({
@@ -73,6 +76,7 @@ overviewRouter.get("/", authorize("investor"), (req, res) => {
     presentToday: attendance.filter((entry) => entry.date === new Date().toISOString().slice(0, 10) && entry.status === "Present").length,
     openDoubts: doubts.filter((entry) => entry.status !== "Resolved").length,
     openComplaints: complaints.filter((entry) => entry.status !== "Closed").length,
+    loanSummary,
     companyBreakdown,
     monthlyTrend,
     yearlyTrend

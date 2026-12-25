@@ -9,6 +9,7 @@ export const ERP_MODULES = [
   { key: "notes", name: "Idea Lab", category: "operations", isSystem: false, sortOrder: 60 },
   { key: "team", name: "Team & Users", category: "hr", isSystem: false, sortOrder: 70 },
   { key: "staffTracking", name: "Staff Tracking", category: "hr", isSystem: false, sortOrder: 80 },
+  { key: "rfid", name: "RFID & Scanner Control", category: "hr", isSystem: false, sortOrder: 85 },
   { key: "salary", name: "Salary & Payroll", category: "hr", isSystem: false, sortOrder: 90 },
   { key: "tasks", name: "Tasks & Checklists", category: "operations", isSystem: false, sortOrder: 100 },
   { key: "revenue", name: "Revenue Analytics", category: "finance", isSystem: false, sortOrder: 110 },
@@ -79,12 +80,14 @@ function buildDefaultRolePermissions() {
   for (const modKey of ["overview", "inventory", "accounting", "billing", "customers", "payments", "projects", "notes", "team", "staffTracking", "salary", "tasks", "revenue", "printOrders", "quotations", "products", "purchases", "manufacturing", "workshops", "courses", "serviceTickets"]) {
     add(3, modKey, ["view", "create", "edit", "delete", "approve", "export", "print", "assign"], "company");
   }
-  add(3, "investment", ["view"], "company");
+  add(3, "investment", ["view", "create", "edit", "delete"], "company");
 
   // Accountant (4)
   for (const modKey of ["overview", "accounting", "billing", "customers", "payments", "revenue", "printOrders"]) {
     add(4, modKey, ["view", "create", "edit", "export", "print"], "company");
   }
+  add(4, "investment", ["view", "create", "edit"], "company");
+  add(4, "companies", ["view"], "company");
   add(4, "salary", ["view", "create", "edit", "approve", "export", "print"], "company");
   add(4, "inventory", ["view", "export"], "company");
   add(4, "team", ["view"], "company");
@@ -126,6 +129,24 @@ export function seedDefaultRbac(db) {
   }
   if (!Array.isArray(db.rolePermissions) || db.rolePermissions.length === 0) {
     db.rolePermissions = buildDefaultRolePermissions();
+    if (!db.systemSettings) db.systemSettings = {};
+    db.systemSettings.rbacSeedVersion = 2;
+  } else if (Number(db.systemSettings?.rbacSeedVersion || 1) < 2) {
+    // One-time upgrade backfill for newly added modules/grants (never re-adds after admin edits)
+    for (const roleId of [1, 2]) {
+      for (const action of PERMISSION_ACTIONS) {
+        if (!db.rolePermissions.some((rp) => Number(rp.roleId) === roleId && rp.moduleKey === "rfid" && rp.action === action)) {
+          db.rolePermissions.push({ roleId, moduleKey: "rfid", action, scope: roleId === 1 ? "all" : "company" });
+        }
+      }
+    }
+    for (const action of ["view", "create", "edit"]) {
+      if (!db.rolePermissions.some((rp) => Number(rp.roleId) === 4 && rp.moduleKey === "investment" && rp.action === action)) {
+        db.rolePermissions.push({ roleId: 4, moduleKey: "investment", action, scope: "company" });
+      }
+    }
+    if (!db.systemSettings) db.systemSettings = {};
+    db.systemSettings.rbacSeedVersion = 2;
   }
   if (!Array.isArray(db.userRoles)) {
     db.userRoles = [];
@@ -155,11 +176,17 @@ export function isModuleEnabledForCompany(db, companyId, moduleKey) {
   return entry ? entry.enabled !== false : true;
 }
 
-function resolveUserActiveRoles(db, user) {
+export function resolveUserActiveRoles(db, user) {
   const roles = Array.isArray(db?.roles) && db.roles.length ? db.roles : SYSTEM_ROLES;
   const assignedIds = (db?.userRoles || [])
     .filter((ur) => Number(ur.userId) === Number(user.id))
     .map((ur) => Number(ur.roleId));
+
+  // Once an admin explicitly configures roles for a user (including clearing all roles to []),
+  // never fall back to legacy user.role — zero assigned roles means zero role access.
+  if (user?.hasExplicitRoles === true) {
+    return roles.filter((r) => assignedIds.includes(Number(r.id)) && r.isActive !== false);
+  }
 
   if (assignedIds.length > 0) {
     return roles.filter((r) => assignedIds.includes(Number(r.id)) && r.isActive !== false);

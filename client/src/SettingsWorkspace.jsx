@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useEffect, useState } from "react";
 import { authFetch } from "./authFetch.js";
 import MasterDataWorkspace from "./MasterDataWorkspace";
@@ -27,9 +28,9 @@ export default function SettingsWorkspace({
   const [driveFeedback, setDriveFeedback] = useState(() => {
     if (!driveOAuthNotice) return "";
     if (driveOAuthNotice.status === "connected") {
-      return "✅ Google Drive connected successfully! Project files and cloud backups will now save to this Gmail account.";
+      return "Google Drive connected successfully! Project files and cloud backups will now save to this Gmail account.";
     }
-    return `❌ Google Drive connection did not finish (${driveOAuthNotice.reason || "cancelled"}).`;
+    return `Google Drive connection did not finish (${driveOAuthNotice.reason || "cancelled"}).`;
   });
 
   const [browserScan, setBrowserScan] = useState({ customers: 0, payments: 0, stock: 0, ledger: 0 });
@@ -132,10 +133,10 @@ export default function SettingsWorkspace({
       }
 
       setMigrationMessage(
-        `✅ Browser data synced to server: ${importedCustomers} customers, ${importedPayments} payments, ${importedStock} stock logs, ${importedLedger} ledger entries imported (duplicates skipped automatically).`
+        `Browser data synced to server: ${importedCustomers} customers, ${importedPayments} payments, ${importedStock} stock logs, ${importedLedger} ledger entries imported (duplicates skipped automatically).`
       );
     } catch (err) {
-      setMigrationMessage(`❌ Browser migration failed: ${err.message}`);
+      setMigrationMessage(`Browser migration failed: ${err.message}`);
     } finally {
       setMigratingBrowser(false);
     }
@@ -170,7 +171,7 @@ export default function SettingsWorkspace({
       }
       window.location.assign(data.authUrl);
     } catch (err) {
-      setDriveFeedback(`❌ ${err.message}`);
+      setDriveFeedback(`${err.message}`);
       setDriveBusy(false);
     }
   };
@@ -191,7 +192,7 @@ export default function SettingsWorkspace({
       else await loadDriveStatus();
       setDriveFeedback("Google Drive account disconnected. You can connect another Gmail anytime.");
     } catch (err) {
-      setDriveFeedback(`❌ ${err.message}`);
+      setDriveFeedback(`${err.message}`);
     } finally {
       setDriveBusy(false);
     }
@@ -208,9 +209,9 @@ export default function SettingsWorkspace({
       }
       if (data.status) setDriveStatus(data.status);
       else await loadDriveStatus();
-      setDriveFeedback(`✅ Uploaded ${data.fileName || "database backup"} to Google Drive!`);
+      setDriveFeedback(`Uploaded ${data.fileName || "database backup"} to Google Drive!`);
     } catch (err) {
-      setDriveFeedback(`❌ ${err.message}`);
+      setDriveFeedback(`${err.message}`);
     } finally {
       setDriveBusy(false);
     }
@@ -221,7 +222,7 @@ export default function SettingsWorkspace({
     return (
       <SectionCard title="Settings & Administration" kicker="Restricted Access">
         <div className="radar-empty-state" style={{ padding: "40px 20px" }}>
-          <span style={{ fontSize: "36px" }}>🔒</span>
+          <span style={{ fontSize: "36px" }}><ErpIcon name="lock" /></span>
           <h3 style={{ marginTop: "12px", color: "var(--ink)" }}>Administrator Access Required</h3>
           <p className="muted-copy" style={{ maxWidth: "450px", margin: "8px auto 0" }}>
             You do not have administrative permissions to view or configure ERP Settings. Please contact a system administrator.
@@ -260,7 +261,7 @@ export default function SettingsWorkspace({
       return;
     }
 
-    if (!window.confirm("⚠️ WARNING: Restoring backup data will overwrite current system records. Do you want to proceed?")) {
+    if (!window.confirm("WARNING: Restoring backup data will overwrite current system records. Do you want to proceed?")) {
       return;
     }
 
@@ -280,26 +281,26 @@ export default function SettingsWorkspace({
       const resData = await response.json();
 
       if (response.ok) {
-        setRestoreMessage("✅ System backup restored successfully! Reloading...");
+        setRestoreMessage("System backup restored successfully! Reloading...");
         setTimeout(() => {
           window.location.reload();
         }, 1500);
       } else {
-        setRestoreMessage(`❌ Restore failed: ${resData.message || "Invalid file format."}`);
+        setRestoreMessage(`Restore failed: ${resData.message || "Invalid file format."}`);
       }
     } catch (err) {
-      setRestoreMessage(`❌ Restore failed: ${err.message}`);
+      setRestoreMessage(`Restore failed: ${err.message}`);
     } finally {
       setIsRestoring(false);
     }
   };
 
   const navItems = [
-    { id: "company", icon: "🏢", label: "Company Profile", tag: "Active" },
-    { id: "master-data", icon: "🏷️", label: "Master Data", tag: "Active" },
-    { id: "users", icon: "👥", label: "Users & RBAC", tag: "Active" },
-    { id: "backup", icon: "💾", label: "Backup & Restore", tag: "Active" },
-    { id: "preferences", icon: "⚙️", label: "System Preferences", tag: "Active" }
+    { id: "company", icon: "building", label: "Company Profile", tag: "Active" },
+    { id: "master-data", icon: "tag", label: "Master Data", tag: "Active" },
+    { id: "users", icon: "users", label: "Users & RBAC", tag: "Active" },
+    { id: "backup", icon: "save", label: "Backup & Restore", tag: "Active" },
+    { id: "preferences", icon: "settings", label: "System Preferences", tag: "Active" }
   ];
 
   return (
@@ -334,7 +335,7 @@ export default function SettingsWorkspace({
                 className={`settings-nav-item ${activeTab === item.id ? "active" : ""}`}
                 onClick={() => setActiveTab(item.id)}
               >
-                <span className="nav-item-icon">{item.icon}</span>
+                <span className="nav-item-icon"><ErpIcon name={item.icon} size={16} /></span>
                 <span className="nav-item-label">{item.label}</span>
                 <span className={`nav-item-tag ${item.tag === "Active" ? "active-tag" : ""}`}>
                   {item.tag}
@@ -369,7 +370,7 @@ export default function SettingsWorkspace({
             <div className="settings-section-view">
               <div className="section-title-wrap">
                 <span className="radar-kicker">System Maintenance & Cloud Sync</span>
-                <h2>💾 Backup & Restore</h2>
+                <h2><ErpIcon name="save" /> Backup & Restore</h2>
                 <p className="section-sub">Connect a Google Drive account for cloud backups & Project Vault files, or download/restore JSON snapshots.</p>
               </div>
 
@@ -378,7 +379,7 @@ export default function SettingsWorkspace({
                 <div className="drive-connect-head">
                   <div>
                     <span className="radar-kicker">Google Drive Cloud Storage</span>
-                    <h3>☁️ Connected Gmail / Google Drive</h3>
+                    <h3><ErpIcon name="cloud" /> Connected Gmail / Google Drive</h3>
                     <p className="muted-copy">
                       Automatically saves Project Vault files and full ERP JSON backups into <strong>Edukkit ERP</strong> on the connected Gmail&apos;s Drive.
                     </p>
@@ -418,22 +419,22 @@ export default function SettingsWorkspace({
                     <div className="drive-links-row">
                       {driveStatus.rootFolderUrl ? (
                         <a href={driveStatus.rootFolderUrl} target="_blank" rel="noreferrer" className="filter-btn">
-                          📁 Open Drive Folder (Edukkit ERP)
+                          <ErpIcon name="folder" /> Open Drive Folder (Edukkit ERP)
                         </a>
                       ) : null}
                       {driveStatus.backupsFolderUrl ? (
                         <a href={driveStatus.backupsFolderUrl} target="_blank" rel="noreferrer" className="filter-btn">
-                          🗄️ Backups Folder
+                          <ErpIcon name="database" /> Backups Folder
                         </a>
                       ) : null}
                       {driveStatus.projectsFolderUrl ? (
                         <a href={driveStatus.projectsFolderUrl} target="_blank" rel="noreferrer" className="filter-btn">
-                          🛠️ Projects Folder
+                          <ErpIcon name="wrench" /> Projects Folder
                         </a>
                       ) : null}
                       {driveStatus.lastBackupUrl ? (
                         <a href={driveStatus.lastBackupUrl} target="_blank" rel="noreferrer" className="filter-btn">
-                          📄 Latest Backup File
+                          <ErpIcon name="file" /> Latest Backup File
                         </a>
                       ) : null}
                     </div>
@@ -445,7 +446,7 @@ export default function SettingsWorkspace({
                         disabled={driveBusy}
                         onClick={handleBackupToGoogleDrive}
                       >
-                        {driveBusy ? "Working..." : "☁️ Backup to Google Drive Now"}
+                        {driveBusy ? "Working..." : (<><ErpIcon name="cloud" /> Backup to Google Drive Now</>)}
                       </button>
                       <button
                         type="button"
@@ -453,7 +454,7 @@ export default function SettingsWorkspace({
                         disabled={driveBusy || !driveStatus.oauthClientConfigured}
                         onClick={handleConnectGoogleDrive}
                       >
-                        🔄 Switch Gmail Account
+                        <ErpIcon name="refresh" /> Switch Gmail Account
                       </button>
                       <button
                         type="button"
@@ -462,7 +463,7 @@ export default function SettingsWorkspace({
                         onClick={handleDisconnectGoogleDrive}
                         style={{ background: "#fef2f2", color: "#dc2626", borderColor: "#fca5a5" }}
                       >
-                        🔌 Disconnect
+                        <ErpIcon name="plug" /> Disconnect
                       </button>
                     </div>
                   </div>
@@ -481,7 +482,7 @@ export default function SettingsWorkspace({
                         disabled={driveBusy || (driveStatus && !driveStatus.oauthClientConfigured)}
                         onClick={handleConnectGoogleDrive}
                       >
-                        {driveBusy ? "Opening Google..." : "🔗 Connect Google Drive"}
+                        {driveBusy ? "Opening Google..." : (<><ErpIcon name="link" /> Connect Google Drive</>)}
                       </button>
                       {driveStatus?.configured && driveStatus?.source === "env" ? (
                         <button
@@ -490,7 +491,7 @@ export default function SettingsWorkspace({
                           disabled={driveBusy}
                           onClick={handleBackupToGoogleDrive}
                         >
-                          ☁️ Backup via Env Drive Now
+                          <ErpIcon name="cloud" /> Backup via Env Drive Now
                         </button>
                       ) : null}
                     </div>
@@ -501,7 +502,7 @@ export default function SettingsWorkspace({
               <div className="backup-card-grid">
                 {/* Download Backup */}
                 <div className="backup-action-card">
-                  <div className="backup-card-icon">📥</div>
+                  <div className="backup-card-icon"><ErpIcon name="download" /></div>
                   <div>
                     <h3>Download System Backup</h3>
                     <p>Export a full JSON database snapshot containing all companies, inventory, billing, accounting, staff, and project records.</p>
@@ -512,13 +513,13 @@ export default function SettingsWorkspace({
                     onClick={handleExportBackup}
                     style={{ width: "100%", marginTop: "12px" }}
                   >
-                    📥 Download Backup (.JSON)
+                    <ErpIcon name="download" /> Download Backup (.JSON)
                   </button>
                 </div>
 
                 {/* Restore System Data */}
                 <div className="backup-action-card">
-                  <div className="backup-card-icon">📤</div>
+                  <div className="backup-card-icon"><ErpIcon name="upload" /></div>
                   <div>
                     <h3>Restore System Data</h3>
                     <p>Upload a previously exported ERP JSON backup file to restore database records.</p>
@@ -542,7 +543,7 @@ export default function SettingsWorkspace({
                       disabled={!restoreFile || isRestoring}
                       style={{ width: "100%", marginTop: "12px", background: "#fef2f2", color: "#dc2626", borderColor: "#fca5a5" }}
                     >
-                      {isRestoring ? "Restoring..." : "📤 Restore System Backup"}
+                      {isRestoring ? "Restoring..." : (<><ErpIcon name="upload" /> Restore System Backup</>)}
                     </button>
                   </form>
                 </div>
@@ -551,7 +552,7 @@ export default function SettingsWorkspace({
                 <div className="drive-connect-head">
                   <div>
                     <span className="radar-kicker">Phase A Data Migration (S8)</span>
-                    <h3>📲 Migrate This Browser&apos;s Saved Data to Server</h3>
+                    <h3><ErpIcon name="smartphone" /> Migrate This Browser&apos;s Saved Data to Server</h3>
                     <p className="muted-copy">
                       Imports older customers, payment receipts, stock logs, and ledger entries stored in this browser&apos;s localStorage onto the shared server database safely without duplicates.
                     </p>
@@ -576,7 +577,7 @@ export default function SettingsWorkspace({
                     {migratingBrowser ? "Migrating..." : "⬆️ Migrate Browser Data to Server"}
                   </button>
                   <button type="button" className="filter-btn" onClick={scanBrowserLocalData}>
-                    🔍 Rescan Browser
+                    <ErpIcon name="search" /> Rescan Browser
                   </button>
                 </div>
               </div>

@@ -1,3 +1,4 @@
+import ErpIcon from "../components/ErpIcon";
 import { useEffect, useState } from "react";
 import { authFetch } from "../authFetch.js";
 
@@ -51,9 +52,9 @@ export default function SystemPreferencesWorkspace({ API_URL = "/api" }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Failed to save system preferences.");
       setSettings((prev) => ({ ...prev, ...data }));
-      setMessage("✅ System preferences and retention rules saved.");
+      setMessage("System preferences and retention rules saved.");
     } catch (err) {
-      setMessage(`❌ ${err.message}`);
+      setMessage(`${err.message}`);
     } finally {
       setSaving(false);
     }
@@ -63,7 +64,7 @@ export default function SystemPreferencesWorkspace({ API_URL = "/api" }) {
     <div className="settings-section-view">
       <div className="section-title-wrap">
         <span className="radar-kicker">Global Configuration & Retention</span>
-        <h2>⚙️ System Preferences</h2>
+        <h2><ErpIcon name="settings" /> System Preferences</h2>
         <p className="section-sub">
           Configure Recycle Bin retention period, ID prefixes, regional formats, and view verified backup history.
         </p>
@@ -147,7 +148,7 @@ export default function SystemPreferencesWorkspace({ API_URL = "/api" }) {
 
         <div>
           <button type="submit" className="save-row-btn" disabled={saving}>
-            {saving ? "Saving..." : "💾 Save System Preferences"}
+            {saving ? "Saving..." : (<><ErpIcon name="save" /> Save System Preferences</>)}
           </button>
         </div>
       </form>

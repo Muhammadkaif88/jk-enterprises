@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useEffect, useMemo, useState } from "react";
 import { API_URL, authFetch } from "./authFetch.js";
 
@@ -295,13 +296,13 @@ export default function CustomerManagementWorkspace({
           <button
             type="button"
             className="btn-secondary"
-            onClick={() => alert("📌 Import Customers CSV feature coming in next update!")}
+            onClick={() => alert("Import Customers CSV feature coming in next update!")}
           >
-            📥 Import Customers
+            <ErpIcon name="download" /> Import Customers
           </button>
 
           <button type="button" className="btn-secondary" onClick={handleExportCSV}>
-            📤 Export CSV
+            <ErpIcon name="upload" /> Export CSV
           </button>
         </div>
       </div>
@@ -336,7 +337,7 @@ export default function CustomerManagementWorkspace({
       {/* 3. Search & Filter Bar */}
       <div className="inventory-toolbar-card" style={{ marginTop: "16px" }}>
         <div className="inventory-search-wrap">
-          <span className="search-icon">🔍</span>
+          <span className="search-icon"><ErpIcon name="search" /></span>
           <input
             type="text"
             className="inventory-search-input"
@@ -449,7 +450,7 @@ export default function CustomerManagementWorkspace({
                             }}
                             title="View Customer Profile"
                           >
-                            👁️ Profile
+                            <ErpIcon name="eye" /> Profile
                           </button>
                           {canManage ? (
                             <>
@@ -459,7 +460,7 @@ export default function CustomerManagementWorkspace({
                                 onClick={() => handleOpenEdit(cust)}
                                 title="Edit Customer"
                               >
-                                ✏️
+                                <ErpIcon name="edit" />
                               </button>
                               <button
                                 type="button"
@@ -467,7 +468,7 @@ export default function CustomerManagementWorkspace({
                                 onClick={() => handleDelete(cust.id)}
                                 title="Delete Customer"
                               >
-                                🗑️
+                                <ErpIcon name="trash" />
                               </button>
                             </>
                           ) : null}
@@ -495,7 +496,7 @@ export default function CustomerManagementWorkspace({
             <div className="drawer-header">
               <div>
                 <span className="drawer-kicker">Client Registration</span>
-                <h2 className="drawer-title">{formMode === "add" ? "+ Add New Customer" : "✏️ Edit Customer Profile"}</h2>
+                <h2 className="drawer-title">{formMode === "add" ? "+ Add New Customer" : (<><ErpIcon name="edit" /> Edit Customer Profile</>)}</h2>
               </div>
               <button
                 type="button"
@@ -511,7 +512,7 @@ export default function CustomerManagementWorkspace({
                 {/* SECTION 1: Basic Information */}
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">👤</span>
+                    <span className="section-icon"><ErpIcon name="user" /></span>
                     <h3>Basic Information</h3>
                   </div>
                   <div className="form-group-grid">
@@ -566,7 +567,7 @@ export default function CustomerManagementWorkspace({
                 {/* SECTION 2: Contact Information */}
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">📞</span>
+                    <span className="section-icon"><ErpIcon name="phone" /></span>
                     <h3>Contact Information</h3>
                   </div>
                   <div className="form-group-grid">
@@ -616,7 +617,7 @@ export default function CustomerManagementWorkspace({
                 {/* SECTION 3: Address */}
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">📍</span>
+                    <span className="section-icon"><ErpIcon name="pin" /></span>
                     <h3>Address Details</h3>
                   </div>
                   <div className="form-group-grid">
@@ -675,7 +676,7 @@ export default function CustomerManagementWorkspace({
                 {/* SECTION 4: Credit Information */}
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">💳</span>
+                    <span className="section-icon"><ErpIcon name="creditCard" /></span>
                     <h3>Credit & Account Terms</h3>
                   </div>
                   <div className="form-group-grid">
@@ -781,35 +782,35 @@ export default function CustomerManagementWorkspace({
                   className={`tab-pill-btn ${profileActiveTab === "overview" ? "active" : ""}`}
                   onClick={() => setProfileActiveTab("overview")}
                 >
-                  📊 Overview
+                  <ErpIcon name="chart" /> Overview
                 </button>
                 <button
                   type="button"
                   className={`tab-pill-btn ${profileActiveTab === "invoices" ? "active" : ""}`}
                   onClick={() => setProfileActiveTab("invoices")}
                 >
-                  📄 Invoices ({customerInvoices.length})
+                  <ErpIcon name="file" /> Invoices ({customerInvoices.length})
                 </button>
                 <button
                   type="button"
                   className={`tab-pill-btn ${profileActiveTab === "payments" ? "active" : ""}`}
                   onClick={() => setProfileActiveTab("payments")}
                 >
-                  💳 Payments
+                  <ErpIcon name="creditCard" /> Payments
                 </button>
                 <button
                   type="button"
                   className={`tab-pill-btn ${profileActiveTab === "outstanding" ? "active" : ""}`}
                   onClick={() => setProfileActiveTab("outstanding")}
                 >
-                  ⚠️ Outstanding ({currency(selectedProfileCustomer.outstandingDue || 0)})
+                  <ErpIcon name="alert" /> Outstanding ({currency(selectedProfileCustomer.outstandingDue || 0)})
                 </button>
                 <button
                   type="button"
                   className={`tab-pill-btn ${profileActiveTab === "notes" ? "active" : ""}`}
                   onClick={() => setProfileActiveTab("notes")}
                 >
-                  📝 Notes
+                  <ErpIcon name="edit" /> Notes
                 </button>
               </div>
             </div>
@@ -850,7 +851,7 @@ export default function CustomerManagementWorkspace({
                   {/* Customer Information Grid */}
                   <div className="drawer-card-section">
                     <div className="drawer-card-header">
-                      <span className="section-icon">👤</span>
+                      <span className="section-icon"><ErpIcon name="user" /></span>
                       <h3>Client Credentials & Contact Details</h3>
                     </div>
                     <div className="details-info-grid">
@@ -868,7 +869,7 @@ export default function CustomerManagementWorkspace({
                   {/* Address Grid */}
                   <div className="drawer-card-section">
                     <div className="drawer-card-header">
-                      <span className="section-icon">📍</span>
+                      <span className="section-icon"><ErpIcon name="pin" /></span>
                       <h3>Billing Address</h3>
                     </div>
                     <p className="details-notes-text">
@@ -969,7 +970,7 @@ export default function CustomerManagementWorkspace({
                             </tr>
                           ))
                         ) : (
-                          <tr><td colSpan="4" style={{ textAlign: "center", padding: "20px", color: "#059669" }}>✅ Customer account has zero outstanding balance. All bills paid!</td></tr>
+                          <tr><td colSpan="4" style={{ textAlign: "center", padding: "20px", color: "#059669" }}><ErpIcon name="checkCircle" /> Customer account has zero outstanding balance. All bills paid!</td></tr>
                         )}
                       </tbody>
                     </table>

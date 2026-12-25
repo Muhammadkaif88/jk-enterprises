@@ -127,7 +127,7 @@ describe("Phase A Foundation: Dynamic RBAC, Audit Logs, S8 Server Data, Optimist
     assert.ok(audits.body.some((l) => l.actorEmail === "phasea.tech@jkcompy.local" && l.action === "access_denied"));
 
     // Restore clean overrides for tech
-    await api.put(`/rbac/users/${targetTech.id}/permissions`, { roleIds: [], overrides: [] }, { token: adminToken });
+    await api.put(`/rbac/users/${targetTech.id}/permissions`, { roleIds: [5], overrides: [] }, { token: adminToken });
   });
 
   it("blocks access when a module is disabled for a company while keeping Super Admin access & records intact", async () => {
@@ -171,12 +171,18 @@ describe("Phase A Foundation: Dynamic RBAC, Audit Logs, S8 Server Data, Optimist
     assert.equal(deact.status, 200);
     assert.equal((await api.get("/auth/me", { token: techToken })).status, 401);
 
-    // Re-activate tech
+    // Re-activate tech and obtain a fresh login token after revocation
     const react = await api.call("PATCH", `/rbac/users/${tech.id}/status`, {
       body: { disabled: false },
       token: adminToken
     });
     assert.equal(react.status, 200);
+    const reLogin = await api.post("/auth/login", {
+      email: "phasea.tech@jkcompy.local",
+      password: "Tech-Test-Pass-1"
+    });
+    assert.equal(reLogin.status, 200);
+    techToken = reLogin.body.token;
   });
 
   it("handles S8 server Customers CRUD, optimistic concurrency 409 conflict, cross-company isolation, and idempotent browser import", async () => {
@@ -319,5 +325,105 @@ describe("Phase A Foundation: Dynamic RBAC, Audit Logs, S8 Server Data, Optimist
     } finally {
       delete process.env.CRON_SECRET;
     }
+  });
+
+  it("enforces strict Admin-controlled RBAC across modules (zero-access, manager deny, employee allow, RFID admin-only)", async () => {
+    const rbacUsers = await api.get("/rbac/users", { token: adminToken });
+    const mgrEntry = rbacUsers.body.users.find((u) => u.email === "phasea.mgr@jkcompy.local");
+    const techEntry = rbacUsers.body.users.find((u) => u.email === "phasea.tech@jkcompy.local");
+    assert.ok(mgrEntry && techEntry);
+    assert.ok(mgrEntry.effectiveRoleIds.includes(3));
+
+    // 1. RFID configuration, assignment & simulator are strictly Admin-only (blocked even for Managers)
+    assert.equal((await api.get("/staff-tracking/rfid/config", { token: managerToken })).status, 403);
+    assert.equal(
+      (await api.post("/staff-tracking/rfid/simulate", { cardUid: "AABBCCDD" }, { token: managerToken })).status,
+      403
+    );
+
+    // 2. Clearing all roles on Manager strips access completely (no legacy fallback!)
+    const stripMgr = await api.put(
+      `/rbac/users/${mgrEntry.id}/permissions`,
+      { roleIds: [], overrides: [] },
+      { token: adminToken }
+    );
+    assert.equal(stripMgr.status, 200);
+    assert.equal((await api.get("/inventory", { token: managerToken })).status, 403);
+    assert.equal((await api.get("/billing", { token: managerToken })).status, 403);
+    assert.equal((await api.get("/finance", { token: managerToken })).status, 403);
+    assert.equal((await api.get("/loans", { token: managerToken })).status, 403);
+
+    // 3. Restoring Manager role + explicit Deny on billing/accounting blocks only those modules
+    await api.put(
+      `/rbac/users/${mgrEntry.id}/permissions`,
+      {
+        roleIds: [3],
+        overrides: [
+          { moduleKey: "billing", action: "view", effect: "deny", scope: "company" },
+          { moduleKey: "accounting", action: "view", effect: "deny", scope: "company" }
+        ]
+      },
+      { token: adminToken }
+    );
+    assert.equal((await api.get("/inventory", { token: managerToken })).status, 200);
+    assert.equal((await api.get("/billing", { token: managerToken })).status, 403);
+    assert.equal((await api.get("/finance", { token: managerToken })).status, 403);
+
+    // 4. Ordinary Technician blocked from billing by default -> Admin grants billing -> Technician can view & create -> Admin removes grant -> blocked again
+    assert.equal((await api.get("/billing", { token: techToken })).status, 403);
+
+    await api.put(
+      `/rbac/users/${techEntry.id}/permissions`,
+      {
+        roleIds: [5],
+        overrides: [
+          { moduleKey: "billing", action: "view", effect: "allow", scope: "company" },
+          { moduleKey: "billing", action: "create", effect: "allow", scope: "company" }
+        ]
+      },
+      { token: adminToken }
+    );
+    assert.equal((await api.get("/billing", { token: techToken })).status, 200);
+    const techInvoice = await api.post(
+      "/billing",
+      {
+        companyId: 1,
+        customerName: "RBAC Allowed Customer",
+        status: "Draft",
+        lineItems: [{ description: "Kit", qty: 1, price: 500 }]
+      },
+      { token: techToken }
+    );
+    assert.equal(techInvoice.status, 201);
+
+    // Remove override -> immediately blocked again
+    await api.put(
+      `/rbac/users/${techEntry.id}/permissions`,
+      { roleIds: [5], overrides: [] },
+      { token: adminToken }
+    );
+    assert.equal((await api.get("/billing", { token: techToken })).status, 403);
+
+    // 5. RFID module is Admin-only by default, but Admin can optionally delegate via RBAC later and revoke it back
+    await api.put(
+      `/rbac/users/${mgrEntry.id}/permissions`,
+      {
+        roleIds: [3],
+        overrides: [{ moduleKey: "rfid", action: "view", effect: "allow", scope: "company" }]
+      },
+      { token: adminToken }
+    );
+    assert.equal((await api.get("/staff-tracking/rfid/config", { token: managerToken })).status, 200);
+    assert.equal(
+      (await api.post("/staff-tracking/rfid/simulate", { cardUid: "AABBCCDD" }, { token: managerToken })).status,
+      403
+    );
+
+    await api.put(
+      `/rbac/users/${mgrEntry.id}/permissions`,
+      { roleIds: [3], overrides: [] },
+      { token: adminToken }
+    );
+    assert.equal((await api.get("/staff-tracking/rfid/config", { token: managerToken })).status, 403);
   });
 });

@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useEffect, useMemo, useState } from "react";
 import { API_URL, authFetch } from "./authFetch.js";
 
@@ -348,9 +349,9 @@ export default function PaymentCollectionWorkspace({
           <button
             type="button"
             className="btn-secondary"
-            onClick={() => alert("📌 Payment Analytics Reports coming in next update!")}
+            onClick={() => alert("Payment Analytics Reports coming in next update!")}
           >
-            📊 Payment Reports
+            <ErpIcon name="chart" /> Payment Reports
           </button>
         </div>
       </div>
@@ -397,7 +398,7 @@ export default function PaymentCollectionWorkspace({
       {/* 3. SEARCH & FILTERS TOOLBAR */}
       <div className="inventory-toolbar-card" style={{ marginTop: "16px" }}>
         <div className="inventory-search-wrap">
-          <span className="search-icon">🔍</span>
+          <span className="search-icon"><ErpIcon name="search" /></span>
           <input
             type="text"
             className="inventory-search-input"
@@ -509,7 +510,7 @@ export default function PaymentCollectionWorkspace({
                             onClick={() => setSelectedReceipt(p)}
                             title="View Payment Receipt"
                           >
-                            👁️ Receipt
+                            <ErpIcon name="eye" /> Receipt
                           </button>
                           <button
                             type="button"
@@ -520,7 +521,7 @@ export default function PaymentCollectionWorkspace({
                             }}
                             title="Print Receipt"
                           >
-                            🖨️
+                            <ErpIcon name="printer" />
                           </button>
                           {isAdmin && !p.id.startsWith("RCT-INV-") ? (
                             <button
@@ -529,7 +530,7 @@ export default function PaymentCollectionWorkspace({
                               onClick={() => handleDeleteReceipt(p.id)}
                               title="Delete Receipt"
                             >
-                              🗑️
+                              <ErpIcon name="trash" />
                             </button>
                           ) : null}
                         </div>
@@ -572,7 +573,7 @@ export default function PaymentCollectionWorkspace({
                 {/* SECTION 1: Invoice Selection */}
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">📜</span>
+                    <span className="section-icon"><ErpIcon name="history" /></span>
                     <h3>Section 1: Invoice Selection</h3>
                   </div>
 
@@ -599,7 +600,7 @@ export default function PaymentCollectionWorkspace({
 
                   {selectedTargetInvoice ? (
                     <div className="company-logo-upload-wrap" style={{ background: "#f8fafc" }}>
-                      <div className="company-logo-preview" style={{ fontSize: "28px" }}>🧾</div>
+                      <div className="company-logo-preview" style={{ fontSize: "28px" }}><ErpIcon name="receipt" /></div>
                       <div style={{ flex: 1 }}>
                         <div style={{ display: "flex", justifyContent: "space-between" }}>
                           <strong style={{ fontSize: "14px" }}>Invoice #{selectedTargetInvoice.invoiceNumber}</strong>
@@ -622,7 +623,7 @@ export default function PaymentCollectionWorkspace({
                 {/* SECTION 2: Payment Details */}
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">💳</span>
+                    <span className="section-icon"><ErpIcon name="creditCard" /></span>
                     <h3>Section 2: Payment Details</h3>
                   </div>
 
@@ -714,7 +715,7 @@ export default function PaymentCollectionWorkspace({
                 {/* SECTION 3: Notes & Remarks */}
                 <div className="drawer-card-section">
                   <div className="drawer-card-header">
-                    <span className="section-icon">📝</span>
+                    <span className="section-icon"><ErpIcon name="edit" /></span>
                     <h3>Section 3: Notes & Remarks</h3>
                   </div>
 
@@ -838,7 +839,7 @@ export default function PaymentCollectionWorkspace({
                   </div>
                   <div className="recent-payments-list">
                     <div className="payment-activity-item">
-                      <div className="payment-icon-badge">💳</div>
+                      <div className="payment-icon-badge"><ErpIcon name="creditCard" /></div>
                       <div className="payment-item-info">
                         <strong>Payment Recorded & Receipt Issued</strong>
                         <span>Settled on {selectedReceipt.paymentDate} via {selectedReceipt.paymentMethod}</span>
@@ -862,7 +863,7 @@ export default function PaymentCollectionWorkspace({
                 className="save-row-btn"
                 onClick={handlePrintReceipt}
               >
-                🖨️ Print / Download PDF Receipt
+                <ErpIcon name="printer" /> Print / Download PDF Receipt
               </button>
             </div>
           </div>

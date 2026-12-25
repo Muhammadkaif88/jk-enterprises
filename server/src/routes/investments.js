@@ -1,11 +1,12 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
+import { buildCapitalLoansSummary } from "../services/loanCalculations.js";
 
 export const investmentsRouter = Router();
 
-investmentsRouter.get("/", authorize("investor"), (req, res) => {
+investmentsRouter.get("/", requirePermission("investment", "view"), (req, res) => {
   const db = readDb();
   const companyId = getRequestedCompanyId(req);
   
@@ -13,13 +14,25 @@ investmentsRouter.get("/", authorize("investor"), (req, res) => {
   const now = new Date();
   const currentMonthStr = now.toISOString().slice(0, 7); // YYYY-MM
   const currentMonthFinance = db.finance.filter(f => 
-    (companyId === "all" || f.companyId === Number(companyId)) && 
-    (f.createdAt || "").startsWith(currentMonthStr)
+    !f.isDeleted &&
+    (companyId === "all" || Number(f.companyId) === Number(companyId)) && 
+    (f.entryDate || f.createdAt || "").startsWith(currentMonthStr)
   );
   
-  const revenue = currentMonthFinance.filter(f => f.transactionType === 'income').reduce((sum, f) => sum + f.amount, 0);
-  const expenses = currentMonthFinance.filter(f => f.transactionType !== 'income').reduce((sum, f) => sum + f.amount, 0);
-  const netProfit = revenue - expenses;
+  const revenue = currentMonthFinance
+    .filter(f => f.transactionType === 'income')
+    .reduce((sum, f) => sum + Number(f.amount || 0), 0);
+  const expenses = currentMonthFinance
+    .filter(f => f.transactionType === 'expense' || f.transactionType === 'purchase')
+    .reduce((sum, f) => sum + Number(f.amount || 0), 0);
+  const operatingNetProfit = revenue - expenses;
+
+  const scopedLoans = scopeRecords((db.loans || []).filter((entry) => !entry.isDeleted), companyId);
+  const loanSummary = buildCapitalLoansSummary([], scopedLoans);
+  const monthlyEmiCommitment = loanSummary.monthlyEmiCommitment;
+  const distributableProfit = operatingNetProfit > 0
+    ? Math.max(0, Number((operatingNetProfit - monthlyEmiCommitment).toFixed(2)))
+    : 0;
 
   const active = (db.investments || []).filter((entry) => !entry.isDeleted);
   const scoped = scopeRecords(active, companyId);
@@ -30,7 +43,7 @@ investmentsRouter.get("/", authorize("investor"), (req, res) => {
     const explicitReturned = Number(inv.returnedFund || 0);
     const explicitEquity = Number(inv.equityPct || 0);
     
-    const monthlyProfitShare = netProfit > 0 ? netProfit * (explicitEquity / 100) : 0;
+    const monthlyProfitShare = distributableProfit > 0 ? distributableProfit * (explicitEquity / 100) : 0;
     const cumulativeROI = explicitInvested > 0 ? (explicitReturned / explicitInvested) * 100 : 0;
 
     return {
@@ -40,14 +53,17 @@ investmentsRouter.get("/", authorize("investor"), (req, res) => {
       equityPct: explicitEquity,
       monthlyProfitShare: Math.round(monthlyProfitShare),
       cumulativeROI: Number(cumulativeROI.toFixed(1)),
-      netProfitForMonth: netProfit
+      netProfitForMonth: distributableProfit,
+      operatingNetProfit,
+      monthlyEmiCommitment,
+      distributableProfit
     };
   });
 
   res.json(results);
 });
 
-investmentsRouter.post("/transaction", authorize("manager"), (req, res) => {
+investmentsRouter.post("/transaction", requirePermission("investment", "create"), (req, res) => {
   const { investorId, type, amount, method, upiId, transactionId, receiptNumber, date } = req.body;
   if (!investorId || !amount) return res.status(400).json({ message: "Investor ID and amount required" });
 
@@ -98,7 +114,7 @@ investmentsRouter.post("/transaction", authorize("manager"), (req, res) => {
   res.status(201).json({ transaction, financeEntry });
 });
 
-investmentsRouter.post("/", authorize("manager"), (req, res) => {
+investmentsRouter.post("/", requirePermission("investment", "create"), (req, res) => {
   const db = readDb();
   const company = resolveCompany(db, req.body.companyId);
   if (!company) {
@@ -142,7 +158,7 @@ investmentsRouter.post("/", authorize("manager"), (req, res) => {
   res.status(201).json(record);
 });
 
-investmentsRouter.put("/:id", authorize("manager"), (req, res) => {
+investmentsRouter.put("/:id", requirePermission("investment", "edit"), (req, res) => {
   const db = readDb();
   const record = (db.investments || []).find((entry) => entry.id === Number(req.params.id));
   if (!record) {
@@ -164,13 +180,13 @@ investmentsRouter.put("/:id", authorize("manager"), (req, res) => {
   res.json(record);
 });
 
-investmentsRouter.get("/:id/transactions", authorize("investor"), (req, res) => {
+investmentsRouter.get("/:id/transactions", requirePermission("investment", "view"), (req, res) => {
   const db = readDb();
   const transactions = (db.investorTransactions || []).filter(t => t.investorId === Number(req.params.id));
   res.json(transactions);
 });
 
-investmentsRouter.delete("/:id", authorize("manager"), (req, res) => {
+investmentsRouter.delete("/:id", requirePermission("investment", "delete"), (req, res) => {
   const db = readDb();
   const record = (db.investments || []).find((entry) => entry.id === Number(req.params.id));
   if (!record) {

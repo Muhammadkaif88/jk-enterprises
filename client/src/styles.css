@@ -7,7 +7,7 @@
     linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
   --panel: #ffffff;
   --panel-strong: #ffffff;
-  --panel-glass: rgba(255, 255, 255, 0.88);
+  --panel-glass: #ffffff;
   --sidebar-bg: #0f172a;
   --sidebar-border: rgba(255, 255, 255, 0.08);
   --sidebar-text: #94a3b8;
@@ -6076,4 +6076,754 @@ select.line-select {
   color: #047857;
   font-size: 13px;
   font-weight: 700;
+}
+
+/* Capital & Loans (Investments & Liabilities) */
+.capital-loans-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.capital-loans-kpi-grid .accounting-summary-card small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.capital-loans-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.capital-loan-modal {
+  width: min(760px, 95vw);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.loan-status-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.loan-status-badge.active {
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+
+.loan-status-badge.partial {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+.loan-status-badge.overdue {
+  background: rgba(220, 38, 38, 0.14);
+  color: #b91c1c;
+}
+
+.loan-status-badge.closed {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+
+.loan-repay-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-alt, #f8fafc);
+  border: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+
+.loan-checkbox-inline {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  cursor: pointer;
+}
+
+.loan-checkbox-inline input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+@media (max-width: 960px) {
+  .capital-loans-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 580px) {
+  .capital-loans-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Loan & EMI Notification Alerts */
+.loan-alerts-panel {
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  background: rgba(254, 243, 199, 0.45);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+
+.loan-alerts-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.loan-alerts-list {
+  display: grid;
+  gap: 8px;
+}
+
+.loan-alert-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #ffffff;
+  border-left: 4px solid #d97706;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.loan-alert-card.danger {
+  border-left-color: #dc2626;
+  background: #fef2f2;
+}
+
+.loan-alert-card p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.loan-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+
+.loan-alert-company {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.loan-alert-pill {
+  display: inline-block;
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.loan-alert-pill.muted {
+  background: rgba(100, 116, 139, 0.12);
+  color: #64748b;
+}
+
+/* RFID Attendance Scanner Setup & Hardware Box */
+.rfid-setup-wrapper {
+  margin: 14px 0 18px;
+}
+
+.rfid-toggle-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(37, 99, 235, 0.06);
+  border: 1px solid rgba(37, 99, 235, 0.22);
+}
+
+.rfid-secret-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  border: 1px solid #6ee7b7;
+}
+
+.rfid-sim-response {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--surface-alt, #f8fafc);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.rfid-wiring-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.rfid-wiring-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.rfid-code-preview {
+  max-height: 260px;
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #0f172a;
+  color: #e2e8f0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+
+/* ============================================================================
+   GLOBAL MODERN ROUNDED DROPDOWN SYSTEM (Replaces square native OS popups)
+   ============================================================================ */
+:where(select:not([multiple]):not([data-native-select="true"])) {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  cursor: pointer;
+  padding-right: 36px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23475569' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+  background-size: 15px 15px;
+}
+
+select[data-erp-select-open="true"] {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px rgba(200, 92, 46, 0.16) !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23c85c2e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='18 15 12 9 6 15'%3E%3C/polyline%3E%3C/svg%3E");
+}
+
+.company-selector-pill select[data-erp-select-open="true"] {
+  box-shadow: none !important;
+  background-image: none !important;
+}
+
+.company-selector-pill select {
+  background-image: none !important;
+}
+
+@keyframes erpSelectDropIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes erpSelectDropUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.erp-select-menu {
+  position: fixed;
+  z-index: 99999;
+  background: #ffffff;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 14px;
+  box-shadow:
+    0 18px 40px -10px rgba(15, 23, 42, 0.16),
+    0 6px 16px -4px rgba(15, 23, 42, 0.08);
+  padding: 6px;
+  box-sizing: border-box;
+  animation: erpSelectDropIn 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: top center;
+  backdrop-filter: blur(8px);
+}
+
+.erp-select-menu--up {
+  animation: erpSelectDropUp 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: bottom center;
+}
+
+.erp-select-search-wrap {
+  padding: 2px 2px 6px;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+  margin-bottom: 4px;
+}
+
+.erp-select-search-input {
+  width: 100% !important;
+  min-height: 34px !important;
+  padding: 6px 10px !important;
+  border-radius: 9px !important;
+  border: 1px solid #e2e8f0 !important;
+  background: #f8fafc !important;
+  font-size: 13px !important;
+  color: var(--ink) !important;
+  outline: none !important;
+}
+
+.erp-select-search-input:focus {
+  background: #ffffff !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px rgba(200, 92, 46, 0.12) !important;
+}
+
+.erp-select-options {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+.erp-select-options::-webkit-scrollbar {
+  width: 6px;
+}
+
+.erp-select-options::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 999px;
+}
+
+.erp-select-group-label {
+  padding: 8px 10px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted, #64748b);
+  user-select: none;
+}
+
+.erp-select-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--ink, #0f172a);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  padding: 9px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.erp-select-option:hover:not(.is-disabled),
+.erp-select-option.is-highlighted:not(.is-disabled) {
+  background: rgba(200, 92, 46, 0.09);
+  color: var(--accent-dark, #9a3f1a);
+}
+
+.erp-select-option.is-selected {
+  background: rgba(200, 92, 46, 0.13);
+  color: var(--accent-dark, #9a3f1a);
+  font-weight: 700;
+}
+
+.erp-select-option.is-disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.erp-select-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.erp-select-check {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--accent, #c85c2e);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.erp-select-empty {
+  padding: 14px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted, #64748b);
+}
+
+
+/* ============================================================================
+   STANDARD MONOCHROME VECTOR ICON SYSTEM (Replaces 3D OS Emojis)
+   ============================================================================ */
+.erp-icon {
+  display: inline-block;
+  vertical-align: -0.18em;
+  flex-shrink: 0;
+  transition: transform 140ms ease, color 140ms ease;
+}
+
+.erp-inline-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+button > .erp-icon:first-child,
+a > .erp-icon:first-child,
+h1 > .erp-icon:first-child,
+h2 > .erp-icon:first-child,
+h3 > .erp-icon:first-child,
+strong > .erp-icon:first-child,
+span > .erp-icon:first-child {
+  margin-right: 6px;
+}
+
+button > .erp-icon:only-child,
+span > .erp-icon:only-child,
+div > .erp-icon:only-child {
+  margin-right: 0;
+}
+
+
+/* ============================================================================
+   SECTION HEADER ACTIONS & CLEAN CREATE MODALS (Team, Projects, Idea Lab)
+   ============================================================================ */
+.panel-head.has-actions {
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.panel-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.erp-action-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: 1px solid #0f172a;
+  background: #0f172a;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.28);
+  transition: background-color 140ms ease, transform 140ms ease, box-shadow 140ms ease;
+}
+
+.erp-action-pill-btn:hover {
+  background: #1e293b;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px -6px rgba(15, 23, 42, 0.34);
+}
+
+.erp-create-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.erp-create-modal-card {
+  width: 100%;
+  max-width: 780px;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 18px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.28);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: erpSelectDropIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.erp-create-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 24px;
+  border-bottom: 1px solid #f1f5f9;
+  background: #fafbfc;
+}
+
+.erp-create-modal-head h3 {
+  margin: 2px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.erp-create-modal-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: var(--muted);
+  font-size: 15px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.erp-create-modal-close:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.erp-create-modal-body {
+  padding: 22px 24px;
+  overflow-y: auto;
+}
+
+.erp-create-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #f1f5f9;
+  grid-column: 1 / -1;
+}
+
+
+/* ============================================================================
+   UNIFIED SOLID WHITE MODAL & BANNER SYSTEM (Zero transparent overlays)
+   ============================================================================ */
+.modal-overlay {
+  position: fixed !important;
+  inset: 0 !important;
+  background: rgba(15, 23, 42, 0.52) !important;
+  backdrop-filter: blur(4px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  z-index: 9600 !important;
+  padding: 20px !important;
+}
+
+.modal-overlay.z-modal-top {
+  z-index: 9800 !important;
+}
+
+.modal-box,
+.modal-overlay > .panel,
+.modal-overlay > .payment-method-box {
+  background: #ffffff !important;
+  color: var(--ink) !important;
+  border-radius: 18px !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  box-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.28) !important;
+  padding: 26px 28px !important;
+  width: 100%;
+  max-width: 560px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  animation: erpSelectDropIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.modal-box.small-modal {
+  max-width: 480px !important;
+  padding: 26px 28px !important;
+}
+
+.modal-box.category-dialog {
+  max-width: 520px !important;
+  background: #ffffff !important;
+  padding: 26px 28px !important;
+}
+
+.modal-box.modal-wide {
+  max-width: 780px !important;
+  background: #ffffff !important;
+}
+
+.modal-box .modal-head,
+.modal-overlay .modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.modal-box .modal-head h2,
+.modal-box .modal-head h3,
+.modal-overlay .modal-head h2,
+.modal-overlay .modal-head h3 {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.close-modal-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.close-modal-btn:hover {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #b91c1c;
+}
+
+.small-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.small-modal-form .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.modal-footer-right,
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.modal-footer-right .cancel-row-btn,
+.modal-footer .cancel-row-btn,
+.erp-create-modal-footer .ghost-btn {
+  background: #f1f5f9 !important;
+  color: #334155 !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 10px !important;
+  padding: 10px 18px !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer;
+}
+
+.modal-footer-right .cancel-row-btn:hover,
+.modal-footer .cancel-row-btn:hover,
+.erp-create-modal-footer .ghost-btn:hover {
+  background: #e2e8f0 !important;
+  color: #0f172a !important;
+}
+
+.panel,
+.drawer-panel,
+.drawer-card-section {
+  background-color: #ffffff;
+}
+
+.modal-box .modal-head > div,
+.modal-overlay .modal-head > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.small-category-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 import {
@@ -17,13 +17,13 @@ function sanitizeDriveUrl(value) {
   return "";
 }
 
-projectsRouter.get("/", authorize("technician"), (req, res) => {
+projectsRouter.get("/", requirePermission("projects", "view"), (req, res) => {
   const db = readDb();
   const active = db.projects.filter((entry) => !entry.isDeleted);
   res.json(scopeRecords(active, getRequestedCompanyId(req)));
 });
 
-projectsRouter.get("/drive-status", authorize("technician"), (_req, res) => {
+projectsRouter.get("/drive-status", requirePermission("projects", "view"), (_req, res) => {
   const status = getGoogleDriveStatus(readDb());
   res.json({
     configured: status.configured,
@@ -32,7 +32,7 @@ projectsRouter.get("/drive-status", authorize("technician"), (_req, res) => {
   });
 });
 
-projectsRouter.post("/", authorize("technician"), async (req, res) => {
+projectsRouter.post("/", requirePermission("projects", "create"), async (req, res) => {
   const db = readDb();
   const company = resolveCompany(db, req.body.companyId);
   if (!company) {
@@ -108,7 +108,7 @@ projectsRouter.post("/", authorize("technician"), async (req, res) => {
   res.status(201).json(project);
 });
 
-projectsRouter.put("/:id", authorize("technician"), (req, res) => {
+projectsRouter.put("/:id", requirePermission("projects", "edit"), (req, res) => {
   const db = readDb();
   const project = db.projects.find((entry) => entry.id === Number(req.params.id));
   if (!project) {
@@ -143,7 +143,7 @@ projectsRouter.put("/:id", authorize("technician"), (req, res) => {
   res.json(project);
 });
 
-projectsRouter.post("/:id/sync-drive", authorize("technician"), async (req, res) => {
+projectsRouter.post("/:id/sync-drive", requirePermission("projects", "edit"), async (req, res) => {
   const db = readDb();
   if (!isGoogleDriveConfigured(db)) {
     return res.status(400).json({
@@ -171,7 +171,7 @@ projectsRouter.post("/:id/sync-drive", authorize("technician"), async (req, res)
   }
 });
 
-projectsRouter.delete("/:id", authorize("technician"), (req, res) => {
+projectsRouter.delete("/:id", requirePermission("projects", "delete"), (req, res) => {
   const db = readDb();
   const id = Number(req.params.id);
   const project = db.projects.find((entry) => entry.id === id);

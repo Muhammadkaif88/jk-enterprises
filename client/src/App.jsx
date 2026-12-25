@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import RecycleBinSection from "./RecycleBinSection";
 import InventoryWorkspace from "./InventoryWorkspace";
@@ -6,8 +7,14 @@ import SettingsWorkspace from "./SettingsWorkspace";
 import RevenueWorkspace from "./RevenueWorkspace";
 import ExecutiveDashboardWorkspace from "./ExecutiveDashboardWorkspace";
 import GlobalSearchModal from "./GlobalSearchModal";
-import NotificationCenterDrawer, { computeTaskAlerts } from "./NotificationCenterDrawer";
+import NotificationCenterDrawer from "./NotificationCenterDrawer";
+import {
+  computeFinancialAndPaymentAlerts,
+  computeTaskAlerts
+} from "./notificationHelpers";
 import MonthlyAttendanceSummary from "./MonthlyAttendanceSummary";
+import RfidAttendanceWorkspace from "./RfidAttendanceWorkspace";
+import CapitalLoansWorkspace from "./CapitalLoansWorkspace";
 import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
 
 const API_URL = import.meta.env.VITE_API_URL ||
@@ -19,7 +26,7 @@ const sections = [
   { id: "inventory", icon: "IN", label: "Components" },
   { id: "revenue", icon: "RV", label: "Revenue" },
   { id: "finance", icon: "AC", label: "Accounting" },
-  { id: "investments", icon: "IV", label: "Investment" },
+  { id: "investments", icon: "IV", label: "Capital & Loans" },
   { id: "billing", icon: "BL", label: "Billing" },
   { id: "printOrders", icon: "3D", label: "3D Orders" },
   { id: "projects", icon: "PR", label: "Projects" },
@@ -37,37 +44,37 @@ function NavIcon({ id, className = "nav-icon" }) {
   const props = { className, width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" };
   switch (id) {
     case "overview":
-      return <svg {...props}><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>;
+      return <svg {...props}><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></svg>;
     case "inventory":
-      return <svg {...props}><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>;
+      return <svg {...props}><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /><polyline points="3.27 6.96 12 12.01 20.73 6.96" /><line x1="12" y1="22.08" x2="12" y2="12" /></svg>;
     case "revenue":
-      return <svg {...props}><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>;
+      return <svg {...props}><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>;
     case "finance":
-      return <svg {...props}><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>;
+      return <svg {...props}><rect x="2" y="4" width="20" height="16" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /><line x1="6" y1="15" x2="10" y2="15" /></svg>;
     case "investments":
-      return <svg {...props}><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>;
+      return <svg {...props}><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>;
     case "billing":
-      return <svg {...props}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>;
+      return <svg {...props}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /><polyline points="10 9 9 9 8 9" /></svg>;
     case "printOrders":
-      return <svg {...props}><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="7.5 4.21 12 6.81 16.5 4.21"/><polyline points="7.5 19.79 7.5 14.6 3 12"/><polyline points="21 12 16.5 14.6 16.5 19.79"/></svg>;
+      return <svg {...props}><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /><polyline points="7.5 4.21 12 6.81 16.5 4.21" /><polyline points="7.5 19.79 7.5 14.6 3 12" /><polyline points="21 12 16.5 14.6 16.5 19.79" /></svg>;
     case "projects":
-      return <svg {...props}><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>;
+      return <svg {...props}><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" /></svg>;
     case "notes":
-      return <svg {...props}><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>;
+      return <svg {...props}><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" /></svg>;
     case "team":
-      return <svg {...props}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+      return <svg {...props}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>;
     case "staffTracking":
-      return <svg {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>;
+      return <svg {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="8.5" cy="7" r="4" /><polyline points="17 11 19 13 23 9" /></svg>;
     case "salary":
-      return <svg {...props}><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>;
+      return <svg {...props}><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2" /><path d="M6 12h.01M18 12h.01" /></svg>;
     case "tasks":
-      return <svg {...props}><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>;
+      return <svg {...props}><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" /></svg>;
     case "recycleBin":
-      return <svg {...props}><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>;
+      return <svg {...props}><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><line x1="10" y1="11" x2="10" y2="17" /><line x1="14" y1="11" x2="14" y2="17" /></svg>;
     case "settings":
-      return <svg {...props}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>;
+      return <svg {...props}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>;
     default:
-      return <svg {...props}><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>;
+      return <svg {...props}><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" /></svg>;
   }
 }
 
@@ -228,14 +235,15 @@ function parseLineItems(text) {
     });
 }
 
-function SectionCard({ title, kicker, children }) {
+function SectionCard({ title, kicker, actions = null, children }) {
   return (
     <section className="panel">
-      <div className="panel-head">
+      <div className={`panel-head${actions ? " has-actions" : ""}`}>
         <div>
           <p className="kicker">{kicker}</p>
           <h2>{title}</h2>
         </div>
+        {actions ? <div className="panel-head-actions">{actions}</div> : null}
       </div>
       {children}
     </section>
@@ -497,14 +505,14 @@ function CompaniesSection({ companies, onCreate, onUpdate, onArchive, onRestore,
             </div>
             {company.description && <p className="project-copy">{company.description}</p>}
             <div style={{ fontSize: "13px", color: "#666", display: "flex", flexDirection: "column", gap: "2px", margin: "8px 0" }}>
-              {company.businessType && <span>🏷 {company.businessType}</span>}
-              {company.phone && <span>📞 {company.phone}</span>}
-              {company.email && <span>✉️ {company.email}</span>}
+              {company.businessType && <span><ErpIcon name="tag" /> {company.businessType}</span>}
+              {company.phone && <span><ErpIcon name="phone" /> {company.phone}</span>}
+              {company.email && <span><ErpIcon name="mail" /> {company.email}</span>}
               {(company.address || company.city || company.state || company.pinCode) && (
-                <span>📍 {[company.address, company.city, company.state, company.pinCode, company.country].filter(Boolean).join(", ")}</span>
+                <span><ErpIcon name="pin" /> {[company.address, company.city, company.state, company.pinCode, company.country].filter(Boolean).join(", ")}</span>
               )}
               {(company.bankName || company.accountNumber || company.ifsc || company.upiId) && (
-                <span>🏦 {[company.bankName, company.accountNumber && `A/C ${company.accountNumber}`, company.ifsc, company.upiId].filter(Boolean).join(" · ")}</span>
+                <span><ErpIcon name="bank" /> {[company.bankName, company.accountNumber && `A/C ${company.accountNumber}`, company.ifsc, company.upiId].filter(Boolean).join(" · ")}</span>
               )}
             </div>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "10px" }}>
@@ -670,7 +678,7 @@ function PrintOrdersSection({ orders, alerts, companies, canEdit, selectedCompan
               fontSize: "13px", color: alert.type === "overdue" ? "#c0392b" : "#b85c00",
               display: "flex", alignItems: "center", gap: "8px"
             }}>
-              ⚠️ {alert.message}
+              <ErpIcon name="alert" /> {alert.message}
             </div>
           ))}
         </div>
@@ -787,20 +795,20 @@ function PrintOrdersSection({ orders, alerts, companies, canEdit, selectedCompan
                     </div>
                     <p className="project-copy">{order.description}</p>
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 12px", fontSize: "13px", margin: "8px 0" }}>
-                      {order.material && <span>🧱 {order.material} {order.color && `· ${order.color}`}</span>}
-                      <span>📦 Qty: {order.quantity}</span>
-                      <span>💰 Total: {currency(order.amount)}</span>
+                      {order.material && <span><ErpIcon name="layers" /> {order.material} {order.color && `· ${order.color}`}</span>}
+                      <span><ErpIcon name="package" /> Qty: {order.quantity}</span>
+                      <span><ErpIcon name="wallet" /> Total: {currency(order.amount)}</span>
                       <span style={{ color: order.amount - order.advancePaid > 0 ? "#c0392b" : "#1a6b2a" }}>
                         {order.amount - order.advancePaid > 0
-                          ? `⚠ Balance: ${currency(order.amount - order.advancePaid)}`
+                          ? (<><ErpIcon name="alert" /> Balance: {currency(order.amount - order.advancePaid)}</>)
                           : "✓ Fully paid"}
                       </span>
-                      {order.dueDate && <span>📅 Due: {order.dueDate}</span>}
-                      {order.clientPhone && <span>📞 {order.clientPhone}</span>}
+                      {order.dueDate && <span><ErpIcon name="calendar" /> Due: {order.dueDate}</span>}
+                      {order.clientPhone && <span><ErpIcon name="phone" /> {order.clientPhone}</span>}
                     </div>
                     {order.notes && <p style={{ fontSize: "12px", color: "#888", margin: "4px 0 0" }}>{order.notes}</p>}
                     <div style={{ display: "flex", gap: "8px", marginTop: "12px", flexWrap: "wrap" }}>
-                      <button type="button" className="filter-btn" onClick={() => handleInvoicePrint(order)}>🖨 Invoice</button>
+                      <button type="button" className="filter-btn" onClick={() => handleInvoicePrint(order)}><ErpIcon name="printer" /> Invoice</button>
                       {canEdit && <>
                         <button type="button" className="filter-btn" onClick={() => startEdit(order)}>Edit</button>
                         <button type="button" className="filter-btn" style={{ color: "#c0392b" }} onClick={() => { if (window.confirm("Delete this order?")) onDelete(order.id); }}>Delete</button>
@@ -1047,12 +1055,16 @@ function AccountingWorkspace({
   const totalsFor = (transactions) => transactions.reduce((total, entry) => {
     const amount = Number(entry.amount || 0);
     if (entry.transactionType === "income") total.income += amount;
-    else total.expense += amount;
+    else if (entry.transactionType === "expense" || entry.transactionType === "purchase") total.expense += amount;
     total.count += 1;
     return total;
   }, { income: 0, expense: 0, count: 0 });
 
-  const cashBalance = finance.reduce((total, entry) => total + (entry.transactionType === "income" ? Number(entry.amount || 0) : -Number(entry.amount || 0)), 0);
+  const cashBalance = finance.reduce((total, entry) => {
+    const amt = Number(entry.amount || 0);
+    if (entry.transactionType === "income" || entry.transactionType === "liability_in") return total + amt;
+    return total - amt;
+  }, 0);
 
   const summaryCards = financeSummary ? [
     ["Today's Income", financeSummary.today.income, "positive"],
@@ -1169,7 +1181,7 @@ function AccountingWorkspace({
 
         <div className="accounting-filter-primary">
           <label className="accounting-search"><span>Search</span><input value={filters.search} onChange={(event) => updateFilter("search", event.target.value)} placeholder="Search transactions" /></label>
-          <label><span>Transaction Type</span><select value={filters.type} onChange={(event) => updateFilter("type", event.target.value)}><option value="all">All types</option><option value="income">Income</option><option value="expense">Expense</option><option value="purchase">Purchase</option></select></label>
+          <label><span>Transaction Type</span><select value={filters.type} onChange={(event) => updateFilter("type", event.target.value)}><option value="all">All types</option><option value="income">Income</option><option value="expense">Expense</option><option value="purchase">Purchase</option><option value="liability_in">Loan / Liability In</option><option value="liability_out">Loan Principal Out</option></select></label>
           <label><span>Category</span><select value={filters.category} onChange={(event) => updateFilter("category", event.target.value)}><option value="all">All categories</option>{categories.map((category) => <option value={category} key={category}>{category}</option>)}</select></label>
           <div className="accounting-filter-more-toggle">
             <button type="button" className={`accounting-more-filters-btn ${showMoreFilters ? "active" : ""}`} onClick={() => setShowMoreFilters((prev) => !prev)}>
@@ -1632,6 +1644,7 @@ export default function App() {
   const [printOrders, setPrintOrders] = useState([]);
   const [printAlerts, setPrintAlerts] = useState([]);
   const [investments, setInvestments] = useState([]);
+  const [loansData, setLoansData] = useState({ loans: [], repayments: [], summary: null });
   const [billing, setBilling] = useState([]);
   const [investorTransactions, setInvestorTransactions] = useState([]);
   const [selectedInvestorId, setSelectedInvestorId] = useState(null);
@@ -1657,32 +1670,81 @@ export default function App() {
   const [salaries, setSalaries] = useState([]);
   const [salaryMonth, setSalaryMonth] = useState(new Date().getMonth() + 1);
   const [salaryYear, setSalaryYear] = useState(new Date().getFullYear());
+  const salaryPeriodRef = useRef({ month: salaryMonth, year: salaryYear });
+  salaryPeriodRef.current = { month: salaryMonth, year: salaryYear };
+  const [salaryPayBasis, setSalaryPayBasis] = useState("hours");
+  const [salaryStdHours, setSalaryStdHours] = useState(8);
+  const [salarySyncBusy, setSalarySyncBusy] = useState(false);
+  const [salarySearch, setSalarySearch] = useState("");
+  const [salaryStaffFilter, setSalaryStaffFilter] = useState("all");
+  const [salaryStatusFilter, setSalaryStatusFilter] = useState("all");
   const [message, setMessage] = useState("");
   const refreshInFlight = useRef(false);
 
   const [selectedCircuitFiles, setSelectedCircuitFiles] = useState([]);
   const [selectedProjectFiles, setSelectedProjectFiles] = useState([]);
   const [selectedIdeaFiles, setSelectedIdeaFiles] = useState([]);
+  const [showAddStaffModal, setShowAddStaffModal] = useState(false);
+  const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
+  const [showCreateIdeaModal, setShowCreateIdeaModal] = useState(false);
   const [driveStatus, setDriveStatus] = useState({ configured: false, mode: null });
   const [rbacState, setRbacState] = useState(null);
 
   const role = user?.role || "guest";
   const staffCategory = user?.staffCategory || "";
-  const isAdmin = role === "admin";
+  const isAdmin = role === "admin" || Boolean(rbacState?.isSuperAdmin);
   const isInvestor = role === "investor" || staffCategory === "Investor";
   const accessibleCompanyIds = useMemo(
     () =>
       [...new Set([user?.companyId, user?.secondaryCompanyId].map((value) => Number(value)).filter(Boolean))],
     [user?.companyId, user?.secondaryCompanyId]
   );
-  const canManagePeople = ["admin", "manager"].includes(role);
+
+  const hasPerm = (moduleKey, action = "view") => {
+    if (!rbacState) return false;
+    if (rbacState.isSuperAdmin || role === "admin") return true;
+    if (Array.isArray(rbacState.enabledModules) && !rbacState.enabledModules.includes(moduleKey)) {
+      return false;
+    }
+    return Boolean(rbacState.permissions?.[moduleKey]?.[action]);
+  };
+
   const isAccountant = staffCategory === "Accountant";
   const requestRole = !isAdmin && staffCategory === "Account Staff" ? "manager" : role;
   const accessProfileKey = isAdmin ? "admin" : role === "manager" ? "manager" : isInvestor ? "Investor" : isAccountant ? "Accountant" : staffCategory || "technician";
-  const canViewOverview = isAdmin || isInvestor;
-  const canViewFinance = ["admin", "manager", "investor"].includes(requestRole) || isInvestor || isAccountant;
-  const canEditFinance = ["admin", "manager"].includes(requestRole) || isAccountant;
-  const canManageInvestments = ["admin", "manager"].includes(requestRole);
+
+  const canManagePeople = rbacState
+    ? hasPerm("team", "edit") || hasPerm("staffTracking", "edit")
+    : ["admin", "manager"].includes(role);
+  const canViewOverview = rbacState ? hasPerm("overview", "view") : isAdmin || isInvestor;
+  const canViewFinance = rbacState
+    ? hasPerm("accounting", "view") || hasPerm("billing", "view") || hasPerm("revenue", "view") || hasPerm("investment", "view")
+    : ["admin", "manager", "investor"].includes(requestRole) || isInvestor || isAccountant;
+  const canEditAccounting = rbacState
+    ? hasPerm("accounting", "create") || hasPerm("accounting", "edit")
+    : ["admin", "manager"].includes(requestRole) || isAccountant;
+  const canDeleteAccounting = rbacState
+    ? hasPerm("accounting", "delete")
+    : isAdmin && canEditAccounting;
+  const canEditFinance = canEditAccounting;
+  const canViewBilling = rbacState
+    ? hasPerm("billing", "view")
+    : ["admin", "manager"].includes(requestRole) || isAccountant;
+  const canManageInvestments = rbacState
+    ? hasPerm("investment", "create") || hasPerm("investment", "edit")
+    : ["admin", "manager"].includes(requestRole);
+  const canEditProjects = rbacState ? hasPerm("projects", "edit") : role !== "technician";
+  const canDeleteProjects = rbacState ? hasPerm("projects", "delete") : isAdmin;
+  const canEditNotes = rbacState ? hasPerm("notes", "edit") : true;
+  const canDeleteNotes = rbacState ? hasPerm("notes", "delete") : isAdmin;
+  const canEditPrintOrders = rbacState ? (hasPerm("printOrders", "create") || hasPerm("printOrders", "edit")) : canManagePeople;
+  const canEditStaffTracking = rbacState ? hasPerm("staffTracking", "edit") : role !== "technician";
+  const canDeleteStaffTracking = rbacState ? hasPerm("staffTracking", "delete") : isAdmin;
+  const canEditTeam = rbacState ? hasPerm("team", "edit") : role === "admin" || role === "manager";
+  const canDeleteTeam = rbacState ? hasPerm("team", "delete") : isAdmin;
+  const canEditTasks = rbacState ? hasPerm("tasks", "edit") || hasPerm("tasks", "assign") : role !== "technician";
+  const canDeleteTasks = rbacState ? hasPerm("tasks", "delete") : isAdmin;
+
   const allowedSectionIds = new Set(
     sectionAccessByRole[accessProfileKey] ||
     sectionAccessByRole.technician
@@ -1703,16 +1765,15 @@ export default function App() {
     (section) => {
       const moduleKey = section.id === "finance" ? "accounting" : section.id;
 
-      // Apply server-driven RBAC permissions & company module toggles once loaded
-      if (rbacState && !rbacState.isSuperAdmin) {
-        if (Array.isArray(rbacState.enabledModules) && !rbacState.enabledModules.includes(moduleKey)) {
-          return false;
-        }
-        const perms = rbacState.permissions?.[moduleKey];
-        if (perms) {
-          if (!perms.view) return false;
-        } else if (!allowedSectionIds.has(section.id)) {
-          return false;
+      // Apply strict server-driven RBAC permissions & company module toggles once loaded
+      if (rbacState) {
+        if (!rbacState.isSuperAdmin && role !== "admin") {
+          if (Array.isArray(rbacState.enabledModules) && !rbacState.enabledModules.includes(moduleKey)) {
+            return false;
+          }
+          if (!rbacState.permissions?.[moduleKey]?.view) {
+            return false;
+          }
         }
       } else if (!allowedSectionIds.has(section.id)) {
         return false;
@@ -1796,11 +1857,14 @@ export default function App() {
       ) {
         setUser(null);
         setToken(null);
+        setRbacState(null);
         setSelectedCompany("all");
         localStorage.removeItem("user");
         localStorage.removeItem("token");
       }
-      throw new Error(error.message || "Request failed.");
+      const errObj = new Error(error.message || "Request failed.");
+      errObj.status = response.status;
+      throw errObj;
     }
 
     return response.status === 204 ? null : response.json();
@@ -1818,15 +1882,19 @@ export default function App() {
     refreshInFlight.current = true;
 
     try {
+      const apiSafe = (path, fallback = []) =>
+        api(path).catch((err) => (err?.status === 403 ? fallback : Promise.reject(err)));
+
       if (isInvestor) {
-        const [meInfo, companyRows, overviewData, financeRows, financeTotals, investmentRows, revSummary] = await Promise.all([
+        const [meInfo, companyRows, overviewData, financeRows, financeTotals, investmentRows, loanPayload, revSummary] = await Promise.all([
           api("/auth/me").catch(() => null),
           api("/companies"),
-          api("/overview"),
-          api("/finance"),
-          api("/finance/summary"),
-          api("/investments"),
-          api("/revenue-summary")
+          apiSafe("/overview", null),
+          apiSafe("/finance", []),
+          apiSafe("/finance/summary", null),
+          apiSafe("/investments", []),
+          apiSafe("/loans", { loans: [], repayments: [], summary: null }),
+          apiSafe("/revenue-summary", null)
         ]);
         if (meInfo?.rbac) setRbacState(meInfo.rbac);
 
@@ -1836,6 +1904,7 @@ export default function App() {
         setFinance(financeRows);
         setFinanceSummary(financeTotals);
         setInvestments(investmentRows);
+        setLoansData(loanPayload || { loans: [], repayments: [], summary: null });
         setRevenueSummary(revSummary);
         setBilling([]);
         setInventory([]);
@@ -1869,22 +1938,35 @@ export default function App() {
         return;
       }
 
+      const meInfo = await api("/auth/me").catch(() => null);
+      const effectiveRbac = meInfo?.rbac || rbacState;
+      if (meInfo?.rbac) {
+        setRbacState(meInfo.rbac);
+      }
+
+      const allowFetch = (moduleKey) => {
+        if (!effectiveRbac || effectiveRbac.isSuperAdmin || role === "admin") return true;
+        if (Array.isArray(effectiveRbac.enabledModules) && !effectiveRbac.enabledModules.includes(moduleKey)) {
+          return false;
+        }
+        return Boolean(effectiveRbac.permissions?.[moduleKey]?.view);
+      };
+
       const baseRequests = await Promise.all([
         api("/companies"),
-        api("/overview"),
-        api("/inventory"),
-        api("/projects"),
-        api("/notes"),
-        api("/team"),
-        api("/staff-tracking/attendance"),
-        api("/staff-tracking/doubts"),
-        api("/staff-tracking/complaints"),
-        api("/staff-tracking/summary"),
-        api("/tasks"),
-        api("/print-orders"),
-        canManagePeople ? api("/print-orders/alerts") : Promise.resolve([]),
-        api("/projects/drive-status").catch(() => ({ configured: false, mode: null })),
-        api("/auth/me").catch(() => null)
+        allowFetch("overview") ? apiSafe("/overview", null) : Promise.resolve(null),
+        allowFetch("inventory") ? apiSafe("/inventory", []) : Promise.resolve([]),
+        allowFetch("projects") ? apiSafe("/projects", []) : Promise.resolve([]),
+        allowFetch("notes") ? apiSafe("/notes", []) : Promise.resolve([]),
+        apiSafe("/team", []),
+        allowFetch("staffTracking") ? apiSafe("/staff-tracking/attendance", []) : Promise.resolve([]),
+        allowFetch("staffTracking") ? apiSafe("/staff-tracking/doubts", []) : Promise.resolve([]),
+        allowFetch("staffTracking") ? apiSafe("/staff-tracking/complaints", []) : Promise.resolve([]),
+        allowFetch("staffTracking") ? apiSafe("/staff-tracking/summary", null) : Promise.resolve(null),
+        allowFetch("tasks") ? apiSafe("/tasks", []) : Promise.resolve([]),
+        allowFetch("printOrders") ? apiSafe("/print-orders", []) : Promise.resolve([]),
+        allowFetch("printOrders") ? apiSafe("/print-orders/alerts", []) : Promise.resolve([]),
+        allowFetch("projects") ? apiSafe("/projects/drive-status", { configured: false, mode: null }) : Promise.resolve({ configured: false, mode: null })
       ]);
 
       setAllCompanies(baseRequests[0]);
@@ -1904,45 +1986,50 @@ export default function App() {
       setPrintOrders(baseRequests[11]);
       setPrintAlerts(baseRequests[12]);
       setDriveStatus(baseRequests[13] || { configured: false, mode: null });
-      if (baseRequests[14]?.rbac) {
-        setRbacState(baseRequests[14].rbac);
-      }
 
-      if (canViewFinance) {
-        const [financeRows, financeTotals, investmentRows, billingRows, revSummary] = await Promise.all([
-          api("/finance"),
-          api("/finance/summary"),
-          api("/investments"),
-          canEditFinance ? api("/billing") : Promise.resolve([]),
-          api("/revenue-summary")
+      const nextCanViewFinance = effectiveRbac
+        ? effectiveRbac.isSuperAdmin || role === "admin" ||
+        Boolean(effectiveRbac.permissions?.accounting?.view || effectiveRbac.permissions?.billing?.view || effectiveRbac.permissions?.revenue?.view || effectiveRbac.permissions?.investment?.view)
+        : canViewFinance;
+
+      if (nextCanViewFinance) {
+        const [financeRows, financeTotals, investmentRows, loanPayload, billingRows, revSummary] = await Promise.all([
+          allowFetch("accounting") ? apiSafe("/finance", []) : Promise.resolve([]),
+          allowFetch("accounting") ? apiSafe("/finance/summary", null) : Promise.resolve(null),
+          allowFetch("investment") ? apiSafe("/investments", []) : Promise.resolve([]),
+          allowFetch("investment") ? apiSafe("/loans", { loans: [], repayments: [], summary: null }) : Promise.resolve({ loans: [], repayments: [], summary: null }),
+          allowFetch("billing") ? apiSafe("/billing", []) : Promise.resolve([]),
+          allowFetch("revenue") ? apiSafe("/revenue-summary", null) : Promise.resolve(null)
         ]);
         setFinance(financeRows);
         setFinanceSummary(financeTotals);
         setInvestments(investmentRows);
+        setLoansData(loanPayload || { loans: [], repayments: [], summary: null });
         setBilling(billingRows);
         setRevenueSummary(revSummary);
       } else {
         setFinance([]);
         setFinanceSummary(null);
         setInvestments([]);
+        setLoansData({ loans: [], repayments: [], summary: null });
         setBilling([]);
         setRevenueSummary(null);
       }
 
       if (role === "admin") {
-        setPendingUsers(await api("/auth/pending"));
+        setPendingUsers(await apiSafe("/auth/pending", []));
       } else {
         setPendingUsers([]);
       }
 
-      const salaryData = await api(`/salaries?month=${salaryMonth}&year=${salaryYear}`);
+      const { month: activeSalMonth, year: activeSalYear } = salaryPeriodRef.current;
+      const salaryData = await apiSafe(`/salaries?month=${activeSalMonth}&year=${activeSalYear}`, []);
       setSalaries(salaryData);
 
-      if (activeSection === 'investments' && selectedInvestorId) {
-        setInvestorTransactions(await api(`/investments/${selectedInvestorId}/transactions`));
-      } else if (activeSection === 'investments') {
-        // Fetch all transactions briefly if needed, or just keep it simple
-        const allTransactions = await Promise.all(investments.map(inv => api(`/investments/${inv.id}/transactions`)));
+      if (activeSection === "investments" && allowFetch("investment") && selectedInvestorId) {
+        setInvestorTransactions(await apiSafe(`/investments/${selectedInvestorId}/transactions`, []));
+      } else if (activeSection === "investments" && allowFetch("investment")) {
+        const allTransactions = await Promise.all(investments.map(inv => apiSafe(`/investments/${inv.id}/transactions`, [])));
         setInvestorTransactions(allTransactions.flat());
       }
 
@@ -1957,6 +2044,21 @@ export default function App() {
   useEffect(() => {
     refreshAll(true);
   }, [requestRole, role, selectedCompany, token]);
+
+  useEffect(() => {
+    if (!token || role === "investor" || staffCategory === "Investor") return;
+    let active = true;
+    api(`/salaries?month=${salaryMonth}&year=${salaryYear}`)
+      .catch(() => [])
+      .then((rows) => {
+        if (active && Array.isArray(rows)) {
+          setSalaries(rows);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [salaryMonth, salaryYear, selectedCompany, token, role, staffCategory]);
 
   useEffect(() => {
     if (
@@ -1997,12 +2099,18 @@ export default function App() {
     };
 
 
+    const handleRbacRefresh = () => {
+      refreshAll(true);
+    };
+
     window.addEventListener("focus", handleFocusRefresh);
+    window.addEventListener("erms:rbac-updated", handleRbacRefresh);
     document.addEventListener("visibilitychange", handleVisibilityRefresh);
 
     return () => {
       window.clearInterval(pollId);
       window.removeEventListener("focus", handleFocusRefresh);
+      window.removeEventListener("erms:rbac-updated", handleRbacRefresh);
       document.removeEventListener("visibilitychange", handleVisibilityRefresh);
     };
   }, [requestRole, selectedCompany, token]);
@@ -2014,7 +2122,7 @@ export default function App() {
     }
 
     if (!visibleSections.some((section) => section.id === activeSection)) {
-      setActiveSection(visibleSections[0]?.id || "notes");
+      setActiveSection(visibleSections[0]?.id || "");
     }
   }, [accessibleCompanyIds, activeSection, isAdmin, selectedCompany, visibleSections]);
 
@@ -2088,16 +2196,48 @@ export default function App() {
 
   const restrictedFinance = !canViewFinance;
   const canManageTasks =
-    role === "admin" ||
-    role === "manager" ||
+    isAdmin ||
+    hasPerm("tasks", "create") ||
+    hasPerm("tasks", "assign") ||
+    (!rbacState && role === "manager") ||
     Boolean(user?.canAssignTasks) ||
     Boolean(currentStaffMember?.canAssignTasks);
+  const canViewFinancialAlerts =
+    isAdmin ||
+    role === "manager" ||
+    isAccountant ||
+    staffCategory === "Account Staff" ||
+    hasPerm("investment", "view");
+  const [loanReminderDismissed, setLoanReminderDismissed] = useState(false);
   const taskAlerts = useMemo(
     () => computeTaskAlerts(tasks, currentStaffMember, canManageTasks),
     [tasks, currentStaffMember, canManageTasks]
   );
+  const loanAlerts = useMemo(
+    () => (canViewFinancialAlerts ? loansData?.alerts || [] : []),
+    [canViewFinancialAlerts, loansData]
+  );
+  const financialBellAlerts = useMemo(
+    () =>
+      computeFinancialAndPaymentAlerts({
+        canViewFinancialAlerts,
+        loanAlerts,
+        billing,
+        salaries,
+        printAlerts
+      }),
+    [canViewFinancialAlerts, loanAlerts, billing, salaries, printAlerts]
+  );
+  const totalBellAlerts = taskAlerts.length + financialBellAlerts.length;
   const myTaskReminders = useMemo(
-    () => taskAlerts.filter((a) => a.id.startsWith("TASK-OVERDUE-") || a.id.startsWith("TASK-DUE-") || a.id.startsWith("TASK-NEW-")),
+    () =>
+      taskAlerts.filter(
+        (a) =>
+          a.id.startsWith("TASK-OVERDUE-") ||
+          a.id.startsWith("TASK-DUE-") ||
+          a.id.startsWith("TASK-NEW-") ||
+          a.id.startsWith("TASK-DONE-MY-")
+      ),
     [taskAlerts]
   );
   const filteredInventory = useMemo(() => {
@@ -2391,6 +2531,7 @@ export default function App() {
   const handleLogin = (data) => {
     setUser(data.user);
     setToken(data.token);
+    if (data.rbac) setRbacState(data.rbac);
     setSelectedCompany(data.user?.role === "admin" ? "all" : String(data.user?.companyId || "all"));
     localStorage.setItem("user", JSON.stringify(data.user));
     localStorage.setItem("token", data.token);
@@ -2399,6 +2540,7 @@ export default function App() {
   const handleLogout = () => {
     setUser(null);
     setToken(null);
+    setRbacState(null);
     setSelectedCompany("all");
     localStorage.removeItem("user");
     localStorage.removeItem("token");
@@ -2406,6 +2548,7 @@ export default function App() {
 
   async function handleAction(method, path, payload) {
     try {
+      setMessage("");
       const result = await api(path, {
         method,
         body: payload ? JSON.stringify(payload) : undefined
@@ -2541,7 +2684,7 @@ export default function App() {
           </button>
         </div>
         {task.status === "review" ? <p className="task-meta">Waiting for admin/manager approval.</p> : null}
-        {task.status === "done" ? <p className="task-meta">✅ Approved complete.</p> : null}
+        {task.status === "done" ? <p className="task-meta"><ErpIcon name="checkCircle" /> Approved complete.</p> : null}
       </article>
     );
   }
@@ -2621,7 +2764,7 @@ export default function App() {
               onClick={() => { handleLogout(); setIsSidebarOpen(false); }}
               title="Sign Out"
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>
             </button>
           </div>
         </div>
@@ -2647,7 +2790,7 @@ export default function App() {
               style={{ display: "flex", alignItems: "center", gap: "6px", padding: "6px 12px", fontSize: "13px" }}
               onClick={() => setIsGlobalSearchOpen(true)}
             >
-              <span>🔍 Search</span>
+              <span><ErpIcon name="search" /> Search</span>
               <span className="kbd-shortcut-pill">Ctrl + K</span>
             </button>
 
@@ -2659,16 +2802,16 @@ export default function App() {
               onClick={() => setIsNotificationCenterOpen(true)}
               title="Notifications & Task Reminders"
             >
-              🔔
-              {taskAlerts.length > 0 ? (
-                <span className="bell-count-badge">{taskAlerts.length}</span>
+              <ErpIcon name="bell" />
+              {totalBellAlerts > 0 ? (
+                <span className="bell-count-badge">{totalBellAlerts}</span>
               ) : (
                 <span className="notification-badge-dot" />
               )}
             </button>
 
             <div className="company-selector-pill">
-              <span className="company-pill-icon">🏢</span>
+              <span className="company-pill-icon"><ErpIcon name="building" /></span>
               <select value={selectedCompany} onChange={(event) => setSelectedCompany(event.target.value)}>
                 {isAdmin ? <option value="all">All Companies (Global)</option> : null}
                 {availableCompanies.map((company) => (
@@ -2705,8 +2848,11 @@ export default function App() {
           onClose={() => setIsNotificationCenterOpen(false)}
           inventory={inventory}
           billing={billing}
-          accounting={finance}
+          salaries={salaries}
+          printAlerts={printAlerts}
           tasks={tasks}
+          loanAlerts={loanAlerts}
+          canViewFinancialAlerts={canViewFinancialAlerts}
           currentStaffMember={currentStaffMember}
           canManageTasks={canManageTasks}
           onNavigateSection={(sectionId) => {
@@ -2721,7 +2867,7 @@ export default function App() {
           <div className={`task-reminder-banner ${myTaskReminders.some((r) => r.type === "danger") ? "urgent" : ""}`}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
               <strong>
-                {myTaskReminders.some((r) => r.type === "danger") ? "🔥 Task Reminder:" : "📌 Assigned Tasks:"}
+                {myTaskReminders.some((r) => r.type === "danger") ? (<><ErpIcon name="flame" /> Task Reminder:</>) : (<><ErpIcon name="bookmark" /> Assigned Tasks:</>)}
               </strong>
               <span>
                 You have <strong>{myTaskReminders.length}</strong> active task reminder{myTaskReminders.length === 1 ? "" : "s"} ({myTaskReminders[0].title}).
@@ -2751,7 +2897,46 @@ export default function App() {
           </div>
         ) : null}
 
+        {!loanReminderDismissed && loanAlerts.length > 0 && activeSection !== "investments" ? (
+          <div className={`task-reminder-banner ${loanAlerts.some((a) => a.severity === "danger") ? "urgent" : ""}`}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+              <strong>
+                {loanAlerts.some((a) => a.severity === "danger") ? (<><ErpIcon name="alertOctagon" /> Loan / EMI Alert:</>) : (<><ErpIcon name="clock" /> Upcoming Loan / EMI:</>)}
+              </strong>
+              <span>
+                <strong>{loanAlerts.length}</strong> loan payment / EMI reminder{loanAlerts.length === 1 ? "" : "s"} ({loanAlerts[0].title}).
+              </span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ minHeight: "32px", padding: "6px 12px", fontSize: "12.5px" }}
+                onClick={() => setActiveSection("investments")}
+              >
+                Open Capital &amp; Loans →
+              </button>
+              <button
+                type="button"
+                className="btn-icon"
+                onClick={() => setLoanReminderDismissed(true)}
+                title="Dismiss loan alert"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {message ? <div className="alert">{message}</div> : null}
+
+        {visibleSections.length === 0 ? (
+          <SectionCard title="No Sections Assigned" kicker="Admin Permission Control">
+            <p className="muted-copy">
+              No ERP modules are currently enabled for your account. Ask your administrator to assign a role or module permission in Settings → Users &amp; RBAC.
+            </p>
+          </SectionCard>
+        ) : null}
 
         {activeSection === "overview" ? (
           <ExecutiveDashboardWorkspace
@@ -2796,9 +2981,9 @@ export default function App() {
         ) : null}
 
         {activeSection === "finance" ? (
-          restrictedFinance ? (
+          !hasPerm("accounting", "view") && rbacState ? (
             <SectionCard title="Accounting Console" kicker="Restricted">
-              <p className="muted-copy">Manager or admin access is required for daily and monthly accounting control.</p>
+              <p className="muted-copy">Admin permission is required to view daily and monthly accounting.</p>
             </SectionCard>
           ) : (
             <>
@@ -2808,8 +2993,8 @@ export default function App() {
                 billing={billing}
                 companies={companies}
                 showCompanyColumn={showCompanyColumn}
-                canEdit={canEditFinance}
-                canDelete={isAdmin && canEditFinance}
+                canEdit={canEditAccounting}
+                canDelete={canDeleteAccounting}
                 onCreate={(data) => handleAction("POST", "/finance", withSelectedCompany(data))}
                 onEdit={(data) => handleAction("PUT", `/finance/${data.id}`, data)}
                 onDelete={(id) => handleAction("DELETE", `/finance/${id}`)}
@@ -2823,27 +3008,31 @@ export default function App() {
         ) : null}
 
         {activeSection === "investments" ? (
-          <InvestmentSection
+          <CapitalLoansWorkspace
             investments={investments}
             investorTransactions={investorTransactions}
+            loansData={loansData}
             selectedInvestorId={selectedInvestorId}
             setSelectedInvestorId={setSelectedInvestorId}
             isTransactionModalOpen={isTransactionModalOpen}
             setIsTransactionModalOpen={setIsTransactionModalOpen}
             currency={currency}
             handleAction={handleAction}
+            api={api}
             canManageInvestments={canManageInvestments}
             isReadOnly={!canManageInvestments}
             selectedCompany={selectedCompany}
             companies={companies}
             refreshAll={refreshAll}
+            SectionCard={SectionCard}
+            DataTable={DataTable}
           />
         ) : null}
 
         {activeSection === "billing" ? (
-          restrictedFinance ? (
+          !canViewBilling ? (
             <SectionCard title="Billing Desk" kicker="Restricted">
-              <p className="muted-copy">Manager or admin access is required for billing and invoice control.</p>
+              <p className="muted-copy">Admin permission is required for billing and invoice control.</p>
             </SectionCard>
           ) : (
             <BillingWorkspace
@@ -2867,7 +3056,7 @@ export default function App() {
             orders={printOrders}
             alerts={printAlerts}
             companies={companies}
-            canEdit={canManagePeople}
+            canEdit={canEditPrintOrders}
             selectedCompany={selectedCompany}
             onAdd={(data) => handleAction("POST", "/print-orders", data).then(() => refreshAll(true))}
             onEdit={(id, data) => handleAction("PUT", `/print-orders/${id}`, data).then(() => refreshAll(true))}
@@ -2876,134 +3065,185 @@ export default function App() {
         ) : null}
 
         {activeSection === "projects" ? (
-          <SectionCard title="Project Vault" kicker="Cloudflare R2 + Google Drive Auto-Save">
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "12px",
-                flexWrap: "wrap",
-                padding: "10px 14px",
-                marginBottom: "16px",
-                borderRadius: "10px",
-                background: driveStatus.configured ? "#f0fdf4" : "#f8fafc",
-                border: `1px solid ${driveStatus.configured ? "#bbf7d0" : "#e2e8f0"}`,
-                fontSize: "12.5px",
-                color: driveStatus.configured ? "#166534" : "#475569"
-              }}
-            >
-              <span>
-                {driveStatus.configured
-                  ? "☁️ Google Drive Auto-Save is ACTIVE — every new project & uploaded file is automatically saved into a Google Drive folder (+ Cloudflare R2)."
-                  : "☁️ Google Drive Auto-Save is ready — direct uploads currently save to Cloudflare R2 / DB. Add GOOGLE_DRIVE_* keys in Vercel to auto-save directly into your Google Drive folder."}
-              </span>
-            </div>
-            <form
-              className="project-form"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                const formData = new FormData(event.target);
-                const data = {
-                  projectName: formData.get("projectName"),
-                  googleDriveUrl: String(formData.get("googleDriveUrl") || "").trim(),
-                  projectDetails: formData.get("projectDetails"),
-                  projectCode: formData.get("projectCode"),
-                  usedComponents: parseList(formData.get("usedComponents")),
-                  circuitAttachments: await filesToDataUrls(event.target.circuitFiles.files),
-                  projectFiles: await filesToDataUrls(event.target.projectFiles.files),
-                  imageAttachments: []
-                };
-                await handleAction("POST", "/projects", withSelectedCompany(data));
-                event.target.reset();
-                setSelectedCircuitFiles([]);
-                setSelectedProjectFiles([]);
-              }}
-            >
-              <div className="project-form-section">
-                <p className="kicker">Project Name</p>
-                <input name="projectName" placeholder="Project name" required />
-                <p className="kicker" style={{ marginTop: "8px" }}>Extra Google Drive Link (Optional — for very large files/videos)</p>
-                <input
-                  name="googleDriveUrl"
-                  type="url"
-                  placeholder="https://drive.google.com/drive/folders/..."
-                />
-                <small style={{ color: "var(--muted)", fontSize: "12px" }}>
-                  Leave blank to auto-create a Google Drive folder when Drive Auto-Save is enabled, or paste your own Drive link for huge files.
-                </small>
-              </div>
-
-              <div className="project-form-section">
-                <p className="kicker">Project Circuit Diagram</p>
-                <label className="upload-box">
-                  <span>Upload circuit diagram files</span>
-                  <small>Images and PDF documents</small>
-                  <input
-                    name="circuitFiles"
-                    type="file"
-                    accept="image/*,.pdf"
-                    multiple
-                    onChange={(e) => setSelectedCircuitFiles(Array.from(e.target.files || []))}
-                  />
-                </label>
-                {selectedCircuitFiles.length > 0 && (
-                  <div className="upload-success-indicator">
-                    <span className="success-badge">✓ Selected ({selectedCircuitFiles.length} file(s))</span>
-                    <ul className="selected-files-list">
-                      {selectedCircuitFiles.map((file, i) => (
-                        <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
-                      ))}
-                    </ul>
+          <SectionCard
+            title="Project Vault"
+            kicker="Cloudflare R2 + Google Drive Auto-Save"
+            actions={
+              (isAdmin || canEditProjects || hasPerm("projects", "create")) ? (
+                <button
+                  type="button"
+                  className="erp-action-pill-btn"
+                  onClick={() => setShowCreateProjectModal(true)}
+                >
+                  <ErpIcon name="folder" size={15} /> + Create Project
+                </button>
+              ) : null
+            }
+          >
+            {showCreateProjectModal ? (
+              <div
+                className="erp-create-modal-backdrop"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget) setShowCreateProjectModal(false);
+                }}
+              >
+                <div className="erp-create-modal-card" style={{ maxWidth: "840px" }}>
+                  <div className="erp-create-modal-head">
+                    <div>
+                      <p className="kicker">Project Vault</p>
+                      <h3><ErpIcon name="folder" size={18} /> Create New Project</h3>
+                    </div>
+                    <button
+                      type="button"
+                      className="erp-create-modal-close"
+                      aria-label="Close modal"
+                      onClick={() => setShowCreateProjectModal(false)}
+                    >
+                      ✕
+                    </button>
                   </div>
-                )}
-              </div>
+                  <div className="erp-create-modal-body">
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "12px",
+                        flexWrap: "wrap",
+                        padding: "10px 14px",
+                        marginBottom: "16px",
+                        borderRadius: "10px",
+                        background: driveStatus.configured ? "#f0fdf4" : "#f8fafc",
+                        border: `1px solid ${driveStatus.configured ? "#bbf7d0" : "#e2e8f0"}`,
+                        fontSize: "12.5px",
+                        color: driveStatus.configured ? "#166534" : "#475569"
+                      }}
+                    >
+                      <span>
+                        {driveStatus.configured
+                          ? (<><ErpIcon name="cloud" /> Google Drive Auto-Save is ACTIVE — every new project &amp; uploaded file is automatically saved into a Google Drive folder (+ Cloudflare R2).</>)
+                          : (<><ErpIcon name="cloud" /> Google Drive Auto-Save is ready — direct uploads currently save to Cloudflare R2 / DB. Add GOOGLE_DRIVE_* keys in Vercel to auto-save directly into your Google Drive folder.</>)}
+                      </span>
+                    </div>
+                    <form
+                      className="project-form"
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        const formData = new FormData(event.target);
+                        const data = {
+                          projectName: formData.get("projectName"),
+                          googleDriveUrl: String(formData.get("googleDriveUrl") || "").trim(),
+                          projectDetails: formData.get("projectDetails"),
+                          projectCode: formData.get("projectCode"),
+                          usedComponents: parseList(formData.get("usedComponents")),
+                          circuitAttachments: await filesToDataUrls(event.target.circuitFiles.files),
+                          projectFiles: await filesToDataUrls(event.target.projectFiles.files),
+                          imageAttachments: []
+                        };
+                        const saved = await handleAction("POST", "/projects", withSelectedCompany(data));
+                        if (saved) {
+                          event.target.reset();
+                          setSelectedCircuitFiles([]);
+                          setSelectedProjectFiles([]);
+                          setShowCreateProjectModal(false);
+                        }
+                      }}
+                    >
+                      <div className="project-form-section">
+                        <p className="kicker">Project Name</p>
+                        <input name="projectName" placeholder="Project name" required />
+                        <p className="kicker" style={{ marginTop: "8px" }}>Extra Google Drive Link (Optional — for very large files/videos)</p>
+                        <input
+                          name="googleDriveUrl"
+                          type="url"
+                          placeholder="https://drive.google.com/drive/folders/..."
+                        />
+                        <small style={{ color: "var(--muted)", fontSize: "12px" }}>
+                          Leave blank to auto-create a Google Drive folder when Drive Auto-Save is enabled, or paste your own Drive link for huge files.
+                        </small>
+                      </div>
 
-              <div className="project-form-section">
-                <p className="kicker">Project Code</p>
-                <textarea name="projectCode" placeholder="Paste source code or firmware notes" className="project-code-area" />
-              </div>
+                      <div className="project-form-section">
+                        <p className="kicker">Project Circuit Diagram</p>
+                        <label className="upload-box">
+                          <span>Upload circuit diagram files</span>
+                          <small>Images and PDF documents</small>
+                          <input
+                            name="circuitFiles"
+                            type="file"
+                            accept="image/*,.pdf"
+                            multiple
+                            onChange={(e) => setSelectedCircuitFiles(Array.from(e.target.files || []))}
+                          />
+                        </label>
+                        {selectedCircuitFiles.length > 0 && (
+                          <div className="upload-success-indicator">
+                            <span className="success-badge">✓ Selected ({selectedCircuitFiles.length} file(s))</span>
+                            <ul className="selected-files-list">
+                              {selectedCircuitFiles.map((file, i) => (
+                                <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
 
-              <div className="project-form-section">
-                <p className="kicker">Project Details</p>
-                <textarea name="projectDetails" placeholder="Project details and explanation" className="project-details-area" />
-              </div>
+                      <div className="project-form-section">
+                        <p className="kicker">Project Code</p>
+                        <textarea name="projectCode" placeholder="Paste source code or firmware notes" className="project-code-area" />
+                      </div>
 
-              <div className="project-form-section">
-                <p className="kicker">Used Components List</p>
-                <textarea
-                  name="usedComponents"
-                  placeholder={"ESP32\nRelay Module\n16x2 LCD"}
-                  className="project-components-area"
-                />
-              </div>
+                      <div className="project-form-section">
+                        <p className="kicker">Project Details</p>
+                        <textarea name="projectDetails" placeholder="Project details and explanation" className="project-details-area" />
+                      </div>
 
-              <div className="project-form-section">
-                <p className="kicker">File Upload Area</p>
-                <label className="upload-box">
-                  <span>Upload project files</span>
-                  <small>Reports, code files, PDFs, images</small>
-                  <input
-                    name="projectFiles"
-                    type="file"
-                    multiple
-                    onChange={(e) => setSelectedProjectFiles(Array.from(e.target.files || []))}
-                  />
-                </label>
-                {selectedProjectFiles.length > 0 && (
-                  <div className="upload-success-indicator">
-                    <span className="success-badge">✓ Selected ({selectedProjectFiles.length} file(s))</span>
-                    <ul className="selected-files-list">
-                      {selectedProjectFiles.map((file, i) => (
-                        <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
-                      ))}
-                    </ul>
+                      <div className="project-form-section">
+                        <p className="kicker">Used Components List</p>
+                        <textarea
+                          name="usedComponents"
+                          placeholder={"ESP32\nRelay Module\n16x2 LCD"}
+                          className="project-components-area"
+                        />
+                      </div>
+
+                      <div className="project-form-section">
+                        <p className="kicker">File Upload Area</p>
+                        <label className="upload-box">
+                          <span>Upload project files</span>
+                          <small>Reports, code files, PDFs, images</small>
+                          <input
+                            name="projectFiles"
+                            type="file"
+                            multiple
+                            onChange={(e) => setSelectedProjectFiles(Array.from(e.target.files || []))}
+                          />
+                        </label>
+                        {selectedProjectFiles.length > 0 && (
+                          <div className="upload-success-indicator">
+                            <span className="success-badge">✓ Selected ({selectedProjectFiles.length} file(s))</span>
+                            <ul className="selected-files-list">
+                              {selectedProjectFiles.map((file, i) => (
+                                <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="erp-create-modal-footer">
+                        <button type="button" className="ghost-btn" onClick={() => setShowCreateProjectModal(false)}>
+                          Cancel
+                        </button>
+                        <button type="submit" className="erp-action-pill-btn">
+                          <ErpIcon name="folder" size={15} /> Create Project
+                        </button>
+                      </div>
+                    </form>
                   </div>
-                )}
+                </div>
               </div>
-
-              <button type="submit">Create Project</button>
-            </form>
+            ) : null}
 
             <div className="project-toolbar">
               <input
@@ -3036,7 +3276,7 @@ export default function App() {
                         rel="noopener noreferrer"
                         className="component-name-link"
                       >
-                        📁 Open Drive ↗
+                        <ErpIcon name="folder" /> Open Drive ↗
                       </a>
                     ) : (
                       <span style={{ color: "var(--muted)" }}>—</span>
@@ -3044,7 +3284,7 @@ export default function App() {
                 }
               ]}
               rows={filteredProjectRows}
-              canEdit={role !== "technician"} canDelete={isAdmin}
+              canEdit={canEditProjects} canDelete={canDeleteProjects}
               onEdit={(data) => handleAction("PUT", `/projects/${data.id}`, data)}
               onDelete={(id) => handleAction("DELETE", `/projects/${id}`)}
             />
@@ -3083,7 +3323,7 @@ export default function App() {
                             rel="noopener noreferrer"
                             className="component-name-link"
                           >
-                            📁 Open Drive Folder ↗
+                            <ErpIcon name="folder" /> Open Drive Folder ↗
                           </a>
                         </p>
                       </div>
@@ -3183,7 +3423,7 @@ export default function App() {
                         className="btn-secondary"
                         style={{ textDecoration: "none" }}
                       >
-                        📁 Open Google Drive Folder ↗
+                        <ErpIcon name="folder" /> Open Google Drive Folder ↗
                       </a>
                     ) : (
                       <span style={{ color: "var(--muted)", fontSize: "13px" }}>No Google Drive folder linked yet.</span>
@@ -3194,7 +3434,7 @@ export default function App() {
                         className="btn-primary"
                         onClick={() => handleAction("POST", `/projects/${selectedProject.id}/sync-drive`)}
                       >
-                        ☁️ {selectedProject.driveSyncedAt ? "Re-sync to Google Drive" : "Sync to Google Drive"}
+                        <ErpIcon name="cloud" /> {selectedProject.driveSyncedAt ? "Re-sync to Google Drive" : "Sync to Google Drive"}
                       </button>
                     ) : null}
                   </div>
@@ -3205,7 +3445,7 @@ export default function App() {
                   ) : null}
                   {selectedProject.driveSyncError ? (
                     <small style={{ display: "block", marginTop: "6px", color: "#b91c1c" }}>
-                      ⚠️ Last Drive sync error: {selectedProject.driveSyncError}
+                      <ErpIcon name="alert" /> Last Drive sync error: {selectedProject.driveSyncError}
                     </small>
                   ) : null}
                 </div>
@@ -3215,52 +3455,103 @@ export default function App() {
         ) : null}
 
         {activeSection === "notes" ? (
-          <SectionCard title="Idea Lab" kicker="Engineering notes">
-            <form
-              className="form-grid"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                const formData = new FormData(event.target);
-                const data = {
-                  title: formData.get("title"),
-                  details: formData.get("details"),
-                  ideaFiles: await filesToDataUrls(event.target.ideaFiles.files)
-                };
-                await handleAction("POST", "/notes", withSelectedCompany(data));
-                event.target.reset();
-                setSelectedIdeaFiles([]);
-              }}
-            >
-              <div className="form-group wide">
-                <label>Idea Title *</label>
-                <input name="title" placeholder="e.g. Autonomous Line Follower Kit v2" required />
-              </div>
-              <div className="form-group wide">
-                <label>Idea Details & Explanation</label>
-                <textarea name="details" placeholder="Describe the concept, hardware, or scope..." rows="3" />
-              </div>
-              <label className="upload-box wide">
-                <span>Upload idea details</span>
-                <small>Supporting documents and images</small>
-                <input
-                  name="ideaFiles"
-                  type="file"
-                  multiple
-                  onChange={(e) => setSelectedIdeaFiles(Array.from(e.target.files || []))}
-                />
-              </label>
-              {selectedIdeaFiles.length > 0 && (
-                <div className="upload-success-indicator wide" style={{ gridColumn: "1 / -1" }}>
-                  <span className="success-badge">✓ Selected ({selectedIdeaFiles.length} file(s))</span>
-                  <ul className="selected-files-list">
-                    {selectedIdeaFiles.map((file, i) => (
-                      <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
-                    ))}
-                  </ul>
+          <SectionCard
+            title="Idea Lab"
+            kicker="Engineering notes"
+            actions={
+              (isAdmin || canEditNotes || hasPerm("notes", "create")) ? (
+                <button
+                  type="button"
+                  className="erp-action-pill-btn"
+                  onClick={() => setShowCreateIdeaModal(true)}
+                >
+                  <ErpIcon name="lightbulb" size={15} /> + Create New Idea
+                </button>
+              ) : null
+            }
+          >
+            {showCreateIdeaModal ? (
+              <div
+                className="erp-create-modal-backdrop"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget) setShowCreateIdeaModal(false);
+                }}
+              >
+                <div className="erp-create-modal-card" style={{ maxWidth: "680px" }}>
+                  <div className="erp-create-modal-head">
+                    <div>
+                      <p className="kicker">Idea Lab</p>
+                      <h3><ErpIcon name="lightbulb" size={18} /> Create New Idea</h3>
+                    </div>
+                    <button
+                      type="button"
+                      className="erp-create-modal-close"
+                      aria-label="Close modal"
+                      onClick={() => setShowCreateIdeaModal(false)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className="erp-create-modal-body">
+                    <form
+                      className="form-grid"
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        const formData = new FormData(event.target);
+                        const data = {
+                          title: formData.get("title"),
+                          details: formData.get("details"),
+                          ideaFiles: await filesToDataUrls(event.target.ideaFiles.files)
+                        };
+                        const saved = await handleAction("POST", "/notes", withSelectedCompany(data));
+                        if (saved) {
+                          event.target.reset();
+                          setSelectedIdeaFiles([]);
+                          setShowCreateIdeaModal(false);
+                        }
+                      }}
+                    >
+                      <div className="form-group wide">
+                        <label>Idea Title *</label>
+                        <input name="title" placeholder="e.g. Autonomous Line Follower Kit v2" required />
+                      </div>
+                      <div className="form-group wide">
+                        <label>Idea Details & Explanation</label>
+                        <textarea name="details" placeholder="Describe the concept, hardware, or scope..." rows="4" />
+                      </div>
+                      <label className="upload-box wide">
+                        <span>Upload idea details</span>
+                        <small>Supporting documents and images</small>
+                        <input
+                          name="ideaFiles"
+                          type="file"
+                          multiple
+                          onChange={(e) => setSelectedIdeaFiles(Array.from(e.target.files || []))}
+                        />
+                      </label>
+                      {selectedIdeaFiles.length > 0 && (
+                        <div className="upload-success-indicator wide" style={{ gridColumn: "1 / -1" }}>
+                          <span className="success-badge">✓ Selected ({selectedIdeaFiles.length} file(s))</span>
+                          <ul className="selected-files-list">
+                            {selectedIdeaFiles.map((file, i) => (
+                              <li key={i}>{file.name} <small>({(file.size / 1024).toFixed(1)} KB)</small></li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      <div className="erp-create-modal-footer">
+                        <button type="button" className="ghost-btn" onClick={() => setShowCreateIdeaModal(false)}>
+                          Cancel
+                        </button>
+                        <button type="submit" className="erp-action-pill-btn">
+                          <ErpIcon name="save" size={15} /> Save Idea
+                        </button>
+                      </div>
+                    </form>
+                  </div>
                 </div>
-              )}
-              <button type="submit">Save Idea</button>
-            </form>
+              </div>
+            ) : null}
 
             <DataTable
               columns={[
@@ -3270,8 +3561,8 @@ export default function App() {
                 { key: "ideaFiles", label: "Files", editable: false, render: (row) => `${(row.ideaFiles || []).length} file(s)` }
               ]}
               rows={notes}
-              canEdit={true}
-              canDelete={isAdmin}
+              canEdit={canEditNotes}
+              canDelete={canDeleteNotes}
               onEdit={(data) => handleAction("PUT", `/notes/${data.id}`, data)}
               onDelete={(id) => handleAction("DELETE", `/notes/${id}`)}
             />
@@ -3341,125 +3632,311 @@ export default function App() {
 
         {activeSection === "salary" ? (
           <div className="section-stack">
-            {canManagePeople ? (
-              <SectionCard title="Salary Management" kicker="Automated payroll">
-                <div className="salary-controls">
-                  <select value={salaryMonth} onChange={(e) => setSalaryMonth(Number(e.target.value))}>
-                    {months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-                  </select>
-                  <select value={salaryYear} onChange={(e) => setSalaryYear(Number(e.target.value))}>
-                    {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
-                  </select>
+            {(canManagePeople || isAccountant || hasPerm("salary", "create") || hasPerm("salary", "approve")) ? (
+              <SectionCard title="Salary Management" kicker="Automated time & attendance payroll">
+                <div className="salary-controls" style={{ flexWrap: "wrap", gap: "10px", alignItems: "flex-end" }}>
+                  <div className="input-group" style={{ minWidth: "140px" }}>
+                    <label>Month</label>
+                    <select value={salaryMonth} onChange={(e) => setSalaryMonth(Number(e.target.value))}>
+                      {months.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+                    </select>
+                  </div>
+                  <div className="input-group" style={{ minWidth: "100px" }}>
+                    <label>Year</label>
+                    <select value={salaryYear} onChange={(e) => setSalaryYear(Number(e.target.value))}>
+                      {[2024, 2025, 2026, 2027].map((y) => <option key={y} value={y}>{y}</option>)}
+                    </select>
+                  </div>
+                  <div className="input-group" style={{ minWidth: "210px" }}>
+                    <label>Pay Calculation Mode</label>
+                    <select value={salaryPayBasis} onChange={(e) => setSalaryPayBasis(e.target.value)}>
+                      <option value="hours">Hours Worked (Time-Based)</option>
+                      <option value="days">Days Worked (Unit-Based)</option>
+                    </select>
+                  </div>
+                  {salaryPayBasis === "hours" && (
+                    <div className="input-group" style={{ width: "120px" }}>
+                      <label>Std Hrs / Day</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="24"
+                        value={salaryStdHours}
+                        onChange={(e) => setSalaryStdHours(Math.min(24, Math.max(1, Number(e.target.value || 8))))}
+                      />
+                    </div>
+                  )}
                   <button
                     type="button"
                     className="save-row-btn"
-                    onClick={() => handleAction("POST", "/salaries/calculate", { month: salaryMonth, year: salaryYear, companyId: selectedCompany })}
+                    disabled={salarySyncBusy}
+                    onClick={async () => {
+                      setSalarySyncBusy(true);
+                      try {
+                        const res = await handleAction("POST", "/salaries/calculate", {
+                          month: salaryMonth,
+                          year: salaryYear,
+                          companyId: selectedCompany,
+                          payBasis: salaryPayBasis,
+                          standardHoursPerDay: salaryStdHours
+                        });
+                        if (res?.message) {
+                          setMessage(`${res.message} (${res.count || 0} staff synced)`);
+                        }
+                      } finally {
+                        setSalarySyncBusy(false);
+                      }
+                    }}
                   >
-                    Sync / Calculate Salaries
+                    {salarySyncBusy ? "Syncing..." : "Sync / Calculate Salaries"}
                   </button>
                 </div>
 
-                <div className="salary-card-grid" style={{ marginTop: "24px" }}>
-                  {salaries.length ? (
-                    salaries.map(salary => (
-                      <article key={salary.id} className="project-card">
-                        <div className="project-card-head">
-                          <div>
-                            <p className="kicker">{salary.companyName}{salary.isManual ? " · Manual" : ""}</p>
-                            <h3>{salary.staffName}</h3>
-                          </div>
-                          <span className={`task-badge status-${salary.status}`}>
-                            {salary.status.toUpperCase()}
-                          </span>
+                {salaries.length > 0 ? (() => {
+                  const uniqueSalaryStaff = Array.from(
+                    new Map(
+                      salaries.map((s) => [String(s.staffId), { id: String(s.staffId), name: s.staffName, company: s.companyName }])
+                    ).values()
+                  );
+                  const searchQuery = salarySearch.trim().toLowerCase();
+                  const filteredSalaries = salaries.filter((s) => {
+                    if (salaryStaffFilter !== "all" && String(s.staffId) !== String(salaryStaffFilter)) return false;
+                    if (salaryStatusFilter !== "all" && String(s.status || "").toLowerCase() !== salaryStatusFilter) return false;
+                    if (searchQuery) {
+                      const hay = `${s.staffName || ""} ${s.companyName || ""} ${s.status || ""} ${s.reason || ""}`.toLowerCase();
+                      if (!hay.includes(searchQuery)) return false;
+                    }
+                    return true;
+                  });
+                  const hasActiveFilter = Boolean(searchQuery || salaryStaffFilter !== "all" || salaryStatusFilter !== "all");
+
+                  return (
+                    <>
+                      <div
+                        className="salary-controls"
+                        style={{
+                          marginTop: "14px",
+                          padding: "12px 14px",
+                          background: "#ffffff",
+                          borderRadius: "12px",
+                          border: "1px solid var(--border)",
+                          flexWrap: "wrap",
+                          gap: "10px",
+                          alignItems: "flex-end"
+                        }}
+                      >
+                        <div className="input-group" style={{ flex: "1 1 220px", minWidth: "200px" }}>
+                          <label>Search Staff</label>
+                          <input
+                            type="search"
+                            value={salarySearch}
+                            onChange={(e) => setSalarySearch(e.target.value)}
+                            placeholder="Type staff name to find quickly..."
+                          />
                         </div>
-                        {salary.isManual ? (
-                          <div className="salary-metrics">
-                            <div className="salary-metric">
-                              <span>Type</span>
-                              <strong style={{ textTransform: "capitalize" }}>{salary.paymentType || "extra"}</strong>
+                        <div className="input-group" style={{ minWidth: "200px" }}>
+                          <label>Quick Select Staff</label>
+                          <select value={salaryStaffFilter} onChange={(e) => setSalaryStaffFilter(e.target.value)}>
+                            <option value="all">All Staff ({uniqueSalaryStaff.length})</option>
+                            {uniqueSalaryStaff.map((st) => (
+                              <option key={st.id} value={st.id}>
+                                {st.name}{st.company ? ` — ${st.company}` : ""}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="input-group" style={{ minWidth: "150px" }}>
+                          <label>Payment Status</label>
+                          <select value={salaryStatusFilter} onChange={(e) => setSalaryStatusFilter(e.target.value)}>
+                            <option value="all">All Statuses</option>
+                            <option value="pending">Pending</option>
+                            <option value="approved">Approved</option>
+                            <option value="paid">Paid</option>
+                          </select>
+                        </div>
+                        {hasActiveFilter && (
+                          <button
+                            type="button"
+                            className="ghost-btn"
+                            style={{ minHeight: "40px", padding: "0 14px" }}
+                            onClick={() => {
+                              setSalarySearch("");
+                              setSalaryStaffFilter("all");
+                              setSalaryStatusFilter("all");
+                            }}
+                          >
+                            ✕ Clear Filter
+                          </button>
+                        )}
+                      </div>
+
+                      <div
+                        className="salary-metrics"
+                        style={{
+                          marginTop: "14px",
+                          padding: "12px 16px",
+                          background: "var(--surface-alt, #f8fafc)",
+                          borderRadius: "12px",
+                          border: "1px solid var(--border)",
+                          gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))"
+                        }}
+                      >
+                        <div className="salary-metric">
+                          <span>{hasActiveFilter ? "Matching Staff" : "Staff / Entries"}</span>
+                          <strong>
+                            {filteredSalaries.filter((s) => !s.isManual).length} staff ({filteredSalaries.length}
+                            {hasActiveFilter ? ` of ${salaries.length}` : ""} rows)
+                          </strong>
+                        </div>
+                        <div className="salary-metric">
+                          <span>Total Hours Worked</span>
+                          <strong>
+                            {filteredSalaries.reduce((sum, s) => sum + Number(s.totalWorkedHours || 0), 0).toFixed(2)} hrs
+                          </strong>
+                        </div>
+                        <div className="salary-metric">
+                          <span>Total Days Worked</span>
+                          <strong>
+                            {filteredSalaries.reduce((sum, s) => sum + Number(s.daysPresent ?? s.workUnits ?? 0), 0)} days
+                          </strong>
+                        </div>
+                        <div className="salary-metric accent">
+                          <span>Total Net Payable</span>
+                          <strong>{currency(filteredSalaries.reduce((sum, s) => sum + Number(s.finalAmount || 0), 0))}</strong>
+                        </div>
+                      </div>
+
+                      <div className="salary-card-grid" style={{ marginTop: "24px" }}>
+                        {filteredSalaries.length ? (
+                          filteredSalaries.map((salary) => {
+                      const isHourMode = salary.payBasis === "hours";
+                      const canApproveOrPay = isAdmin || isAccountant || hasPerm("salary", "approve");
+                      return (
+                        <article key={salary.id} className="project-card">
+                          <div className="project-card-head">
+                            <div>
+                              <p className="kicker">
+                                {salary.companyName}
+                                {salary.isManual ? " · Manual" : isHourMode ? " · Hourly Pay" : " · Daily Pay"}
+                              </p>
+                              <h3>{salary.staffName}</h3>
                             </div>
-                            <div className="salary-metric">
-                              <span>Reason</span>
-                              <strong>{salary.reason}</strong>
+                            <span className={`task-badge status-${salary.status}`}>
+                              {salary.status.toUpperCase()}
+                            </span>
+                          </div>
+                          {salary.isManual ? (
+                            <div className="salary-metrics">
+                              <div className="salary-metric">
+                                <span>Type</span>
+                                <strong style={{ textTransform: "capitalize" }}>{salary.paymentType || "extra"}</strong>
+                              </div>
+                              <div className="salary-metric">
+                                <span>Reason</span>
+                                <strong>{salary.reason}</strong>
+                              </div>
+                              <div className="salary-metric accent">
+                                <span>Amount</span>
+                                <strong>{currency(salary.finalAmount)}</strong>
+                              </div>
                             </div>
-                            <div className="salary-metric accent">
-                              <span>Amount</span>
+                          ) : (
+                            <div className="salary-metrics" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+                              <div className="salary-metric">
+                                <span>Hours Worked</span>
+                                <strong>{salary.totalWorkedDuration || "0h 00m"}</strong>
+                                <small style={{ color: "var(--muted)", fontSize: "11px" }}>
+                                  {Number(salary.totalWorkedHours || 0)} hrs
+                                </small>
+                              </div>
+                              <div className="salary-metric">
+                                <span>Days Worked</span>
+                                <strong>{salary.daysPresent ?? salary.workUnits} days</strong>
+                                <small style={{ color: "var(--muted)", fontSize: "11px" }}>
+                                  {salary.workUnits} units
+                                </small>
+                              </div>
+                              <div className="salary-metric">
+                                <span>{isHourMode ? "Hourly Rate" : "Per Day"}</span>
+                                <strong>
+                                  {isHourMode
+                                    ? `${currency(salary.hourlyRate || 0)}/hr`
+                                    : `${currency(salary.dailyWage || 0)}/day`}
+                                </strong>
+                              </div>
+                              <div className="salary-metric accent">
+                                <span>Base Total</span>
+                                <strong>{currency(salary.baseAmount)}</strong>
+                              </div>
+                            </div>
+                          )}
+
+                          {salary.status !== "paid" && !salary.isManual && (
+                            <div className="salary-edit-fields">
+                              <div className="input-group">
+                                <label>Bonus (₹)</label>
+                                <input
+                                  key={`b-${salary.id}-${salary.bonus}-${salary.baseAmount}`}
+                                  type="number"
+                                  defaultValue={salary.bonus || 0}
+                                  onBlur={(e) => handleAction("PATCH", `/salaries/${salary.id}`, { bonus: Number(e.target.value || 0) })}
+                                />
+                              </div>
+                              <div className="input-group">
+                                <label>Deduction (₹)</label>
+                                <input
+                                  key={`d-${salary.id}-${salary.deduction}-${salary.baseAmount}`}
+                                  type="number"
+                                  defaultValue={salary.deduction || 0}
+                                  onBlur={(e) => handleAction("PATCH", `/salaries/${salary.id}`, { deduction: Number(e.target.value || 0) })}
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {!salary.isManual && (
+                            <div className="salary-total-row">
+                              <span>Net Payable</span>
                               <strong>{currency(salary.finalAmount)}</strong>
                             </div>
-                          </div>
-                        ) : (
-                          <div className="salary-metrics">
-                            <div className="salary-metric">
-                              <span>Days Worked</span>
-                              <strong>{salary.workUnits}</strong>
-                            </div>
-                            <div className="salary-metric">
-                              <span>Per Day</span>
-                              <strong>{currency(salary.dailyWage)}</strong>
-                            </div>
-                            <div className="salary-metric accent">
-                              <span>Base Total</span>
-                              <strong>{currency(salary.baseAmount)}</strong>
-                            </div>
-                          </div>
-                        )}
-
-                        {salary.status !== 'paid' && !salary.isManual && (
-                          <div className="salary-edit-fields">
-                            <div className="input-group">
-                              <label>Bonus</label>
-                              <input
-                                type="number"
-                                defaultValue={salary.bonus}
-                                onBlur={(e) => handleAction("PATCH", `/salaries/${salary.id}`, { bonus: Number(e.target.value) })}
-                              />
-                            </div>
-                            <div className="input-group">
-                              <label>Deduction</label>
-                              <input
-                                type="number"
-                                defaultValue={salary.deduction}
-                                onBlur={(e) => handleAction("PATCH", `/salaries/${salary.id}`, { deduction: Number(e.target.value) })}
-                              />
-                            </div>
-                          </div>
-                        )}
-
-                        {!salary.isManual && (
-                          <div className="salary-total-row">
-                            <span>Net Payable</span>
-                            <strong>{currency(salary.finalAmount)}</strong>
-                          </div>
-                        )}
-
-                        <div className="salary-actions">
-                          {salary.status === 'pending' && (isAdmin || isAccountant) && (
-                            <button className="save-row-btn" onClick={() => handleAction("POST", `/salaries/${salary.id}/approve`)}>
-                              Approve
-                            </button>
                           )}
-                          {salary.status === 'approved' && (isAdmin || isAccountant) && (
-                            <button className="btn-primary" onClick={() => handleAction("POST", `/salaries/${salary.id}/pay`)}>
-                              Mark as Paid
-                            </button>
-                          )}
-                          {salary.status !== 'paid' && !isAdmin && !isAccountant && (
-                            <p className="muted-copy">Only Admin or Accountant can process payment.</p>
-                          )}
-                        </div>
 
-                        {salary.status === 'paid' && (
-                          <p className="muted-copy" style={{ marginTop: "12px" }}>
-                            Paid on {new Date(salary.paidAt).toLocaleDateString("en-IN")}
-                            {salary.paidBy ? ` · by ${salary.paidBy}` : ""}
-                          </p>
-                        )}
-                      </article>
-                    ))
+                          <div className="salary-actions">
+                            {salary.status === "pending" && canApproveOrPay && (
+                              <button className="save-row-btn" onClick={() => handleAction("POST", `/salaries/${salary.id}/approve`)}>
+                                Approve
+                              </button>
+                            )}
+                            {salary.status === "approved" && (isAdmin || isAccountant || hasPerm("salary", "approve")) && (
+                              <button className="btn-primary" onClick={() => handleAction("POST", `/salaries/${salary.id}/pay`)}>
+                                Mark as Paid
+                              </button>
+                            )}
+                            {salary.status !== "paid" && !canApproveOrPay && (
+                              <p className="muted-copy">Only Admin or Accountant can process payment.</p>
+                            )}
+                          </div>
+
+                          {salary.status === "paid" && (
+                            <p className="muted-copy" style={{ marginTop: "12px" }}>
+                              Paid on {new Date(salary.paidAt).toLocaleDateString("en-IN")}
+                              {salary.paidBy ? ` · by ${salary.paidBy}` : ""}
+                            </p>
+                          )}
+                        </article>
+                      );
+                    })
                   ) : (
-                    <div className="task-empty">No salary records found for this period. Click Sync to generate.</div>
+                    <div className="task-empty">No staff salary records match your search or filter. Click Clear Filter to see all staff.</div>
                   )}
-                </div>
+                      </div>
+                    </>
+                  );
+                })() : (
+                  <div className="salary-card-grid" style={{ marginTop: "24px" }}>
+                    <div className="task-empty">No salary records found for this period. Select Month/Year & Mode and click Sync / Calculate Salaries.</div>
+                  </div>
+                )}
               </SectionCard>
             ) : null}
 
@@ -3506,7 +3983,7 @@ export default function App() {
                     {months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
                   </select>
                   <select value={salaryYear} onChange={(e) => setSalaryYear(Number(e.target.value))}>
-                    {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
+                    {[2024, 2025, 2026, 2027].map(y => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </div>
 
@@ -3525,8 +4002,19 @@ export default function App() {
                         </div>
 
                         <div className="project-block">
-                          <strong>Days Logged & Base Wage</strong>
-                          <p>{salary.workUnits} days @ {currency(salary.dailyWage)} = {currency(salary.baseAmount)}</p>
+                          <strong>Hours & Days Worked</strong>
+                          <p>
+                            {salary.totalWorkedDuration || "0h 00m"} ({Number(salary.totalWorkedHours || 0)} hrs) · {salary.daysPresent ?? salary.workUnits} days ({salary.workUnits} units)
+                          </p>
+                        </div>
+
+                        <div className="project-block">
+                          <strong>Base Pay Calculation</strong>
+                          <p>
+                            {salary.payBasis === "hours"
+                              ? `${Number(salary.totalWorkedHours || 0)} hrs @ ${currency(salary.hourlyRate || 0)}/hr = ${currency(salary.baseAmount)}`
+                              : `${salary.workUnits} days @ ${currency(salary.dailyWage || 0)} = ${currency(salary.baseAmount)}`}
+                          </p>
                         </div>
 
                         <div className="project-block">
@@ -3623,89 +4111,142 @@ export default function App() {
               </SectionCard>
             ) : null}
 
-            <SectionCard title="Team Control" kicker="Staff management">
-              {isAdmin ? (
-                <form
-                  className="form-grid"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const data = Object.fromEntries(new FormData(event.target));
-                    handleAction("POST", "/team", withSelectedCompany(data));
-                    event.target.reset();
+            <SectionCard
+              title="Team Control"
+              kicker="Staff management"
+              actions={
+                isAdmin ? (
+                  <button
+                    type="button"
+                    className="erp-action-pill-btn"
+                    onClick={() => setShowAddStaffModal(true)}
+                  >
+                    <ErpIcon name="users" size={15} /> + Add Staff
+                  </button>
+                ) : null
+              }
+            >
+              {!isAdmin ? (
+                <div className="task-empty" style={{ marginBottom: "14px" }}>Team details are view-only for employee accounts.</div>
+              ) : null}
+
+              {isAdmin && showAddStaffModal ? (
+                <div
+                  className="erp-create-modal-backdrop"
+                  onMouseDown={(e) => {
+                    if (e.target === e.currentTarget) setShowAddStaffModal(false);
                   }}
                 >
-                  <div className="form-group">
-                    <label>Full Name *</label>
-                    <input name="fullName" placeholder="Employee full name" required />
-                  </div>
-                  <div className="form-group">
-                    <label>Email *</label>
-                    <input name="email" type="email" placeholder="name@company.com" required />
-                  </div>
-                  <div className="form-group">
-                    <label>Phone Number *</label>
-                    <input name="phone" type="tel" placeholder="+91 98765 43210" required />
-                  </div>
-                  <div className="form-group">
-                    <label>Login Password *</label>
-                    <input name="password" type="password" placeholder="Min 8 characters" required />
-                  </div>
-                  <div className="form-group">
-                    <label>System Role</label>
-                    <select name="role" defaultValue="technician">
-                      {teamRoleOptions.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Staff Category</label>
-                    <select name="staffCategory" defaultValue="Trainer">
-                      {employeeCategoryOptions.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Extra Company Access</label>
-                    <select name="secondaryCompanyId" defaultValue="">
-                      <option value="">No extra company access</option>
-                      {companies.map((company) => (
-                        <option key={company.id} value={company.id}>{company.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                  {isAdmin ? (
-                    <div className="form-group">
-                      <label>Primary Company *</label>
-                      <select name="companyId" required defaultValue="">
-                        <option value="" disabled>Select company</option>
-                        {companies.map((company) => (
-                          <option key={company.id} value={company.id}>{company.name}</option>
-                        ))}
-                      </select>
+                  <div className="erp-create-modal-card">
+                    <div className="erp-create-modal-head">
+                      <div>
+                        <p className="kicker">Staff Management</p>
+                        <h3><ErpIcon name="users" size={18} /> Add New Staff Member</h3>
+                      </div>
+                      <button
+                        type="button"
+                        className="erp-create-modal-close"
+                        aria-label="Close modal"
+                        onClick={() => setShowAddStaffModal(false)}
+                      >
+                        ✕
+                      </button>
                     </div>
-                  ) : null}
-                  <div className="form-group">
-                    <label>Per Day Wage (₹) *</label>
-                    <input name="dailyWage" type="number" placeholder="Daily wage amount" required />
+                    <div className="erp-create-modal-body">
+                      <form
+                        className="form-grid"
+                        onSubmit={async (event) => {
+                          event.preventDefault();
+                          const data = Object.fromEntries(new FormData(event.target));
+                          const saved = await handleAction("POST", "/team", withSelectedCompany(data));
+                          if (saved) {
+                            event.target.reset();
+                            setShowAddStaffModal(false);
+                          }
+                        }}
+                      >
+                        <div className="form-group">
+                          <label>Full Name *</label>
+                          <input name="fullName" placeholder="Employee full name" required />
+                        </div>
+                        <div className="form-group">
+                          <label>Email *</label>
+                          <input name="email" type="email" placeholder="name@company.com" required />
+                        </div>
+                        <div className="form-group">
+                          <label>Phone Number *</label>
+                          <input name="phone" type="tel" placeholder="+91 98765 43210" required />
+                        </div>
+                        <div className="form-group">
+                          <label>Login Password *</label>
+                          <input name="password" type="password" placeholder="Min 8 characters" required />
+                        </div>
+                        <div className="form-group">
+                          <label>System Role</label>
+                          <select name="role" defaultValue="technician">
+                            {teamRoleOptions.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-group">
+                          <label>Staff Category</label>
+                          <select name="staffCategory" defaultValue="Trainer">
+                            {employeeCategoryOptions.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-group">
+                          <label>Extra Company Access</label>
+                          <select name="secondaryCompanyId" defaultValue="">
+                            <option value="">No extra company access</option>
+                            {companies.map((company) => (
+                              <option key={company.id} value={company.id}>{company.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-group">
+                          <label>Primary Company *</label>
+                          <select name="companyId" required defaultValue={selectedCompany !== "all" ? selectedCompany : ""}>
+                            <option value="" disabled>Select company</option>
+                            {companies.map((company) => (
+                              <option key={company.id} value={company.id}>{company.name}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="form-group">
+                          <label>Per Day Wage (₹) *</label>
+                          <input name="dailyWage" type="number" placeholder="Daily wage amount" required />
+                        </div>
+                        <div className="form-group">
+                          <label>Hourly Rate (₹/hr — optional)</label>
+                          <input name="hourlyRate" type="number" placeholder="Auto: Daily Wage ÷ 8 if blank" />
+                        </div>
+                        <div className="form-group">
+                          <label>Task Assign Access (Admin Permission)</label>
+                          <select name="canAssignTasks" defaultValue="false">
+                            <option value="false">No (Standard Staff)</option>
+                            <option value="true">Yes (Can Assign Tasks)</option>
+                          </select>
+                        </div>
+                        <div className="erp-create-modal-footer">
+                          <button type="button" className="ghost-btn" onClick={() => setShowAddStaffModal(false)}>
+                            Cancel
+                          </button>
+                          <button type="submit" className="erp-action-pill-btn">
+                            <ErpIcon name="users" size={15} /> Add Staff
+                          </button>
+                        </div>
+                      </form>
+                    </div>
                   </div>
-                  <div className="form-group">
-                    <label>Task Assign Access (Admin Permission)</label>
-                    <select name="canAssignTasks" defaultValue="false">
-                      <option value="false">No (Standard Staff)</option>
-                      <option value="true">Yes (Can Assign Tasks)</option>
-                    </select>
-                  </div>
-                  <button type="submit">Add Staff</button>
-                </form>
-              ) : (
-                <div className="task-empty">Team details are view-only for employee accounts.</div>
-              )}
+                </div>
+              ) : null}
 
               <DataTable
                 columns={[
@@ -3744,10 +4285,23 @@ export default function App() {
                     ]
                     : []),
                   { key: "dailyWage", label: "Daily Wage", type: "number", render: (row) => currency(row.dailyWage), editable: isAdmin },
+                  {
+                    key: "hourlyRate",
+                    label: "Hourly Rate",
+                    type: "number",
+                    render: (row) => currency(Number(row.hourlyRate) > 0 ? row.hourlyRate : Math.round((Number(row.dailyWage || 0) / 8) * 100) / 100) + "/hr",
+                    editable: isAdmin
+                  },
+                  {
+                    key: "rfidUid",
+                    label: "RFID Card",
+                    editable: isAdmin,
+                    render: (row) => row.rfidUid ? <span className="inv-badge badge-ok">{row.rfidUid}</span> : <span style={{ color: "var(--muted)" }}>—</span>
+                  },
                   { key: "attendanceStatus", label: "Current Status", editable: false }
                 ]}
                 rows={team}
-                canEdit={role === "admin" || role === "manager"} canDelete={isAdmin}
+                canEdit={canEditTeam} canDelete={canDeleteTeam}
                 onEdit={async (data) => {
                   const result = await handleAction("PUT", `/team/${data.id}`, data);
                   if (result && user?.email === data.email && user?.fullName !== data.fullName) {
@@ -3883,6 +4437,22 @@ export default function App() {
                   </div>
                 </div>
 
+                {(isAdmin || hasPerm("rfid", "view")) ? (
+                  <RfidAttendanceWorkspace
+                    api={api}
+                    companies={companies}
+                    selectedCompany={selectedCompany}
+                    isAdmin={isAdmin}
+                    canManageRfid={
+                      hasPerm("rfid", "edit") ||
+                      hasPerm("rfid", "create") ||
+                      hasPerm("rfid", "manage_settings")
+                    }
+                    refreshAll={refreshAll}
+                    SectionCard={SectionCard}
+                  />
+                ) : null}
+
                 <MonthlyAttendanceSummary
                   selectedCompany={selectedCompany}
                   canManagePeople={canManagePeople}
@@ -3894,14 +4464,34 @@ export default function App() {
                     ...(showCompanyColumn ? [{ key: "companyName", label: "Company", editable: false }] : []),
                     { key: "staffName", label: "Name", editable: false },
                     { key: "date", label: "Date", editable: false },
-                    { key: "status", label: "Status", editable: false },
-                    { key: "checkIn", label: "Check In", editable: false },
-                    { key: "checkOut", label: "Check Out", editable: false },
+                    { key: "status", label: "Status", options: attendanceStatusOptions, editable: canManagePeople },
+                    { key: "checkIn", label: "Check In", editable: canManagePeople },
+                    { key: "checkOut", label: "Check Out", editable: canManagePeople },
                     { key: "workedDuration", label: "Worked Hours", editable: false },
-                    { key: "dayApprovalStatus", label: "Day Approval", editable: false }
+                    {
+                      key: "source",
+                      label: "Mode",
+                      editable: false,
+                      render: (row) => (
+                        <span className={row.source === "rfid" ? "inv-badge badge-ok" : "loan-alert-pill muted"}>
+                          {row.source === "rfid" ? (<><ErpIcon name="radio" /> RFID</>) : (<><ErpIcon name="mousePointer" /> Manual</>)}
+                        </span>
+                      )
+                    },
+                    {
+                      key: "dayApprovalStatus",
+                      label: "Day Approval",
+                      editable: false,
+                      render: (row) =>
+                        row.missingCheckout ? (
+                          <span className="loan-status-badge overdue"><ErpIcon name="alert" /> Missing Checkout</span>
+                        ) : (
+                          row.dayApprovalStatus || "Pending"
+                        )
+                    }
                   ]}
                   rows={visibleAttendanceRows}
-                  canEdit={false} canDelete={isAdmin}
+                  canEdit={canEditStaffTracking} canDelete={canDeleteStaffTracking}
                   onEdit={(data) => handleAction("PUT", `/staff-tracking/attendance/${data.id}`, data)}
                   onDelete={(id) => handleAction("DELETE", `/staff-tracking/attendance/${id}`)}
                 />
@@ -3963,7 +4553,7 @@ export default function App() {
                     { key: "response", label: "Response" }
                   ]}
                   rows={visibleDoubtRows}
-                  canEdit={role !== "technician"} canDelete={isAdmin}
+                  canEdit={canEditStaffTracking} canDelete={canDeleteStaffTracking}
                   onEdit={(data) => handleAction("PUT", `/staff-tracking/doubts/${data.id}`, data)}
                   onDelete={(id) => handleAction("DELETE", `/staff-tracking/doubts/${id}`)}
                 />
@@ -4021,7 +4611,7 @@ export default function App() {
                     { key: "resolution", label: "Resolution" }
                   ]}
                   rows={visibleComplaintRows}
-                  canEdit={role !== "technician"} canDelete={isAdmin}
+                  canEdit={canEditStaffTracking} canDelete={canDeleteStaffTracking}
                   onEdit={(data) => handleAction("PUT", `/staff-tracking/complaints/${data.id}`, data)}
                   onDelete={(id) => handleAction("DELETE", `/staff-tracking/complaints/${id}`)}
                 />
@@ -4310,7 +4900,7 @@ export default function App() {
                     <DataTable
                       columns={taskColumns}
                       rows={tasks}
-                      canEdit={role !== "technician"} canDelete={isAdmin}
+                      canEdit={canEditTasks} canDelete={canDeleteTasks}
                       onEdit={(data) => handleAction("PUT", `/tasks/${data.id}`, data)}
                       onDelete={(id) => handleAction("DELETE", `/tasks/${id}`)}
                     />

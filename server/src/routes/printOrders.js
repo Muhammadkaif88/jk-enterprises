@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { resolveCompany, scopeRecords, getRequestedCompanyId } from "../services/companyScope.js";
 
@@ -7,14 +7,14 @@ export const printOrdersRouter = Router();
 
 const STATUS_OPTIONS = ["Received", "Printing", "Post-processing", "Ready", "Delivered", "Cancelled"];
 
-printOrdersRouter.get("/", authorize("technician"), (req, res) => {
+printOrdersRouter.get("/", requirePermission("printOrders", "view"), (req, res) => {
   const db = readDb();
   if (!db.printOrders) db.printOrders = [];
   const active = db.printOrders.filter((o) => !o.isDeleted);
   res.json(scopeRecords(active, getRequestedCompanyId(req)));
 });
 
-printOrdersRouter.post("/", authorize("manager"), (req, res) => {
+printOrdersRouter.post("/", requirePermission("printOrders", "create"), (req, res) => {
   const db = readDb();
   if (!db.printOrders) db.printOrders = [];
   const company = resolveCompany(db, req.body.companyId);
@@ -44,7 +44,7 @@ printOrdersRouter.post("/", authorize("manager"), (req, res) => {
   res.status(201).json(order);
 });
 
-printOrdersRouter.put("/:id", authorize("manager"), (req, res) => {
+printOrdersRouter.put("/:id", requirePermission("printOrders", "edit"), (req, res) => {
   const db = readDb();
   if (!db.printOrders) return res.status(404).json({ message: "Not found." });
   const order = db.printOrders.find((o) => o.id === Number(req.params.id));
@@ -66,7 +66,7 @@ printOrdersRouter.put("/:id", authorize("manager"), (req, res) => {
   res.json(order);
 });
 
-printOrdersRouter.delete("/:id", authorize("manager"), (req, res) => {
+printOrdersRouter.delete("/:id", requirePermission("printOrders", "delete"), (req, res) => {
   const db = readDb();
   if (!db.printOrders) return res.status(404).json({ message: "Not found." });
   const order = db.printOrders.find((o) => o.id === Number(req.params.id));
@@ -78,7 +78,7 @@ printOrdersRouter.delete("/:id", authorize("manager"), (req, res) => {
 });
 
 // GET /api/print-orders/alerts — overdue + pending balance
-printOrdersRouter.get("/alerts", authorize("manager"), (req, res) => {
+printOrdersRouter.get("/alerts", requirePermission("printOrders", "view"), (req, res) => {
   const db = readDb();
   if (!db.printOrders) return res.json([]);
   const today = new Date().toISOString().slice(0, 10);

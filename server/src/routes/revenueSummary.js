@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { readDb } from "../data/store.js";
 
 export const revenueSummaryRouter = Router();
@@ -12,7 +12,7 @@ function sumBy(items, type) {
 
 // GET /api/revenue-summary
 // Returns per-company monthly income/expense/profit for last 12 months
-revenueSummaryRouter.get("/", authorize("investor"), (req, res) => {
+revenueSummaryRouter.get("/", requirePermission("revenue", "view"), (req, res) => {
   const db = readDb();
   const finance = db.finance.filter((e) => !e.isDeleted);
 

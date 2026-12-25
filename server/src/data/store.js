@@ -135,6 +135,8 @@ const seedData = {
   tasks: [],
   billing: [],
   investments: [],
+  loans: [],
+  loanRepayments: [],
   salaries: [],
   users: [
     {
@@ -349,8 +351,10 @@ function normalizeStaff(entry) {
     phone: "",
     secondaryCompanyId: null,
     secondaryCompanyName: "",
+    rfidUid: "",
     dailyWage: entry.dailyWage || Math.round((entry.salary || 0) / 22),
-    ...entry
+    ...entry,
+    rfidUid: normalizeRfidUid(entry.rfidUid || "")
   });
 }
 
@@ -403,7 +407,8 @@ function normalizeUser(user) {
         ? getCompanyMeta(baseUser.secondaryCompanyId).name
         : baseUser.secondaryCompanyName || "",
     approvalStatus: normalizedUser.approvalStatus || "approved",
-    canAssignTasks: Boolean(normalizedUser.canAssignTasks)
+    canAssignTasks: Boolean(normalizedUser.canAssignTasks),
+    hasExplicitRoles: Boolean(normalizedUser.hasExplicitRoles)
   };
 }
 
@@ -434,6 +439,62 @@ function normalizeInvestorTransaction(entry) {
   };
 }
 
+function normalizeLoan(entry) {
+  const base = withCompany({
+    fundingType: "Personal Hand Loan (Kadam)",
+    lenderName: "",
+    principalAmount: 0,
+    interestRate: 0,
+    isInterestFree: false,
+    startDate: new Date().toISOString().slice(0, 10),
+    dueDate: "",
+    repaymentMode: "Flexible",
+    emiAmount: 0,
+    emiDay: null,
+    alertEnabled: true,
+    alertDaysBefore: null,
+    paymentAccount: "Bank",
+    principalRepaid: 0,
+    interestPaid: 0,
+    status: "Active",
+    notes: "",
+    financeDisbursementLogId: null,
+    ...entry
+  });
+
+  const derived = computeLoanState(base);
+
+  return {
+    ...base,
+    ...derived,
+    emiAmount: Math.max(0, Number(base.emiAmount || 0)),
+    emiDay: base.emiDay ? Number(base.emiDay) : null,
+    alertEnabled: base.alertEnabled !== false,
+    alertDaysBefore:
+      base.alertDaysBefore !== null && base.alertDaysBefore !== undefined && base.alertDaysBefore !== ""
+        ? Math.max(0, Math.min(90, Number(base.alertDaysBefore)))
+        : null
+  };
+}
+
+function normalizeLoanRepayment(entry) {
+  const principalPaid = Math.max(0, Number(entry.principalPaid || 0));
+  const interestPaid = Math.max(0, Number(entry.interestPaid || 0));
+  return withCompany({
+    loanId: Number(entry.loanId || 0),
+    principalPaid,
+    interestPaid,
+    totalPaid: Number((principalPaid + interestPaid).toFixed(2)),
+    paymentMethod: entry.paymentMethod || "Bank",
+    referenceNo: entry.referenceNo || "",
+    paymentDate: entry.paymentDate || new Date().toISOString().slice(0, 10),
+    notes: entry.notes || "",
+    financePrincipalLogId: entry.financePrincipalLogId || null,
+    financeInterestLogId: entry.financeInterestLogId || null,
+    ...entry
+  });
+}
+
 function normalizeNote(entry) {
   const note = withCompany(entry);
   if (!note.details && note.content) {
@@ -450,9 +511,15 @@ function normalizeAttendanceLog(entry) {
   return withCompany({
     checkIn: "",
     checkOut: "",
+    checkInTimeIso: "",
+    checkOutTimeIso: "",
     workedMinutes: 0,
     workedDuration: "",
     dayApprovalStatus: "",
+    source: "manual",
+    rfidUid: "",
+    deviceId: null,
+    deviceName: "",
     notes: "",
     ...entry
   });
@@ -529,6 +596,8 @@ function normalizeDb(data) {
     billing: (data.billing || seedData.billing).map(normalizeBillingEntry),
     investments: (data.investments || seedData.investments).map(normalizeInvestment),
     investorTransactions: (data.investorTransactions || seedData.investorTransactions || []).map(normalizeInvestorTransaction),
+    loans: (data.loans || seedData.loans || []).map(normalizeLoan),
+    loanRepayments: (data.loanRepayments || seedData.loanRepayments || []).map(normalizeLoanRepayment),
     salaries: (data.salaries || seedData.salaries || []).map(normalizeSalary),
     users,
     masterData: data.masterData || seedData.masterData,
@@ -551,7 +620,9 @@ function normalizeDb(data) {
       customerPrefix: "CUST-",
       productPrefix: "PRD-",
       timezone: "Asia/Kolkata",
-      ...(data.systemSettings || {})
+      ...(data.systemSettings || {}),
+      loanAlerts: normalizeLoanAlertSettings(data.systemSettings?.loanAlerts || {}),
+      rfidAttendance: normalizeRfidSettings(data.systemSettings?.rfidAttendance || {})
     },
     backupHistory: Array.isArray(data.backupHistory) ? data.backupHistory : [],
     integrations: {
@@ -566,6 +637,8 @@ function normalizeDb(data) {
 
 import { sanitizeDbForExport } from "../security/sanitizeExport.js";
 import { seedDefaultRbac } from "../security/permissions.js";
+import { computeLoanState, normalizeLoanAlertSettings } from "../services/loanCalculations.js";
+import { normalizeRfidSettings, normalizeRfidUid } from "../services/rfidAttendance.js";
 export { sanitizeDbForExport };
 
 function pickLatestExistingPath(paths) {

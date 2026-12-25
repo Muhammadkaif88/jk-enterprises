@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useMemo } from "react";
 
 function currency(n) {
@@ -311,7 +312,7 @@ export default function ExecutiveDashboardWorkspace({
     billing.slice(0, 4).forEach((b) => {
       stream.push({
         id: `ACT-INV-${b.id}`,
-        icon: "📄",
+        icon: "file",
         title: `Invoice #${b.invoiceNumber} (${b.companyName || selectedCompanyInfo?.name || "ERP"})`,
         sub: `Customer: ${b.customerName} | ${currency(b.amount || b.paidAmount)}`,
         date: b.invoiceDate || todayStr,
@@ -322,7 +323,7 @@ export default function ExecutiveDashboardWorkspace({
     allFinanceEntries.slice(0, 3).forEach((f) => {
       stream.push({
         id: `ACT-FIN-${f.id}`,
-        icon: f.type === "Expense" ? "💸" : "💰",
+        icon: f.type === "Expense" ? "wallet" : "creditCard",
         title: `${f.type || "Finance"} Logged: ${f.description || f.category}`,
         sub: `Amount: ${currency(f.amount)} via ${f.paymentMethod || "Bank"}`,
         date: f.date || todayStr,
@@ -393,13 +394,13 @@ export default function ExecutiveDashboardWorkspace({
           {isAllCompanies ? (
             <>
               <button type="button" className="btn-primary" onClick={() => setActiveSection && setActiveSection("settings")}>
-                🏢 Manage Companies
+                <ErpIcon name="building" /> Manage Companies
               </button>
               <button type="button" className="btn-secondary" onClick={() => setActiveSection && setActiveSection("revenue")}>
-                📈 Revenue Reports
+                <ErpIcon name="trending" /> Revenue Reports
               </button>
               <button type="button" className="btn-secondary" onClick={() => setActiveSection && setActiveSection("revenue")}>
-                📑 Executive Reports
+                <ErpIcon name="files" /> Executive Reports
               </button>
             </>
           ) : (
@@ -408,7 +409,7 @@ export default function ExecutiveDashboardWorkspace({
                 + Create Invoice
               </button>
               <button type="button" className="btn-secondary" onClick={() => setActiveSection && setActiveSection("billing")}>
-                💳 Record Payment
+                <ErpIcon name="creditCard" /> Record Payment
               </button>
               <button type="button" className="btn-secondary" onClick={() => setActiveSection && setActiveSection("finance")}>
                 + Add Expense
@@ -454,7 +455,7 @@ export default function ExecutiveDashboardWorkspace({
           {/* COMPANY PERFORMANCE CARDS GRID */}
           <div className="drawer-card-section" style={{ background: "#ffffff", marginTop: "20px" }}>
             <div className="drawer-card-header">
-              <span className="section-icon">🏢</span>
+              <span className="section-icon"><ErpIcon name="building" /></span>
               <h3>Company Performance Cards Grid ({groupMetrics.companyCards.length} Units)</h3>
             </div>
 
@@ -523,7 +524,7 @@ export default function ExecutiveDashboardWorkspace({
           <div className="billing-dashboard-grid" style={{ marginTop: "20px" }}>
             <div className="drawer-card-section" style={{ background: "#ffffff", flex: 1 }}>
               <div className="drawer-card-header">
-                <span className="section-icon">📈</span>
+                <span className="section-icon"><ErpIcon name="trending" /></span>
                 <h3>Revenue Performance Trend</h3>
               </div>
 
@@ -553,14 +554,14 @@ export default function ExecutiveDashboardWorkspace({
             {/* SECONDARY TIER: RECENT BUSINESS ACTIVITY STREAM */}
             <div className="drawer-card-section" style={{ background: "#ffffff", flex: 1 }}>
               <div className="drawer-card-header">
-                <span className="section-icon">⏱️</span>
+                <span className="section-icon"><ErpIcon name="clock" /></span>
                 <h3>Recent Activity Stream</h3>
               </div>
 
               <div className="recent-payments-list" style={{ marginTop: "12px" }}>
                 {recentActivities.map((act) => (
                   <div key={act.id} className="payment-activity-item">
-                    <span className="payment-activity-icon">{act.icon}</span>
+                    <span className="payment-activity-icon"><ErpIcon name={act.icon} size={15} /></span>
                     <div className="payment-activity-details">
                       <strong>{act.title}</strong>
                       <small>{act.sub} • {act.date}</small>
@@ -576,7 +577,7 @@ export default function ExecutiveDashboardWorkspace({
           <div className="billing-dashboard-grid" style={{ marginTop: "20px" }}>
             <div className="drawer-card-section" style={{ background: "#ffffff", flex: 1 }}>
               <div className="drawer-card-header">
-                <span className="section-icon">👑</span>
+                <span className="section-icon"><ErpIcon name="crown" /></span>
                 <h3>Top Customers</h3>
               </div>
 
@@ -617,7 +618,7 @@ export default function ExecutiveDashboardWorkspace({
 
             <div className="drawer-card-section" style={{ background: "#ffffff", flex: 1 }}>
               <div className="drawer-card-header">
-                <span className="section-icon">🏆</span>
+                <span className="section-icon"><ErpIcon name="award" /></span>
                 <h3>Top Selling Products</h3>
               </div>
 

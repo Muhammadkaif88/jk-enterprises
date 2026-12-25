@@ -14,6 +14,7 @@ import { companiesRouter } from "./routes/companies.js";
 import { tasksRouter } from "./routes/tasks.js";
 import { billingRouter } from "./routes/billing.js";
 import { investmentsRouter } from "./routes/investments.js";
+import { loansRouter } from "./routes/loans.js";
 import { recycleBinRouter } from "./routes/recycleBin.js";
 import { adminRouter } from "./routes/admin.js";
 import { salaryRouter } from "./routes/salary.js";
@@ -134,7 +135,8 @@ const PUBLIC_API_PATHS = new Set([
   "/api/auth/login",
   "/api/auth/register",
   "/api/integrations/google-drive/callback",
-  "/api/cron/purge-recycle-bin"
+  "/api/cron/purge-recycle-bin",
+  "/api/staff-tracking/rfid/scan"
 ]);
 app.use("/api", (req, res, next) => {
   if (PUBLIC_API_PATHS.has(req.originalUrl.split("?")[0])) {
@@ -155,6 +157,7 @@ app.use("/api/companies", companiesRouter);
 app.use("/api/tasks", tasksRouter);
 app.use("/api/billing", billingRouter);
 app.use("/api/investments", investmentsRouter);
+app.use("/api/loans", loansRouter);
 app.use("/api/recycle-bin", recycleBinRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/salaries", salaryRouter);
@@ -178,7 +181,7 @@ async function runAutoCleanup({ alreadyInitialized = false, actor = null } = {})
       return { purgedCount: 0, retentionDays: 10 };
     }
   }
-  const COLLECTIONS = ["inventory", "finance", "billing", "projects", "tasks", "investments", "notes", "attendanceLogs", "doubtClearance", "complaints", "customers"];
+  const COLLECTIONS = ["inventory", "finance", "billing", "projects", "tasks", "investments", "loans", "notes", "attendanceLogs", "doubtClearance", "complaints", "customers"];
   const db = readDb();
   const retentionDays = Math.max(1, Number(db.systemSettings?.recycleBinRetentionDays) || 10);
   const retentionMs = retentionDays * 24 * 60 * 60 * 1000;

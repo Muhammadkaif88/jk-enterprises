@@ -5,7 +5,8 @@ import {
   ERP_MODULES,
   PERMISSION_ACTIONS,
   VALID_ACTIONS,
-  VALID_MODULE_KEYS
+  VALID_MODULE_KEYS,
+  resolveUserActiveRoles
 } from "../security/permissions.js";
 import { recordAudit } from "../services/auditLog.js";
 
@@ -263,6 +264,7 @@ rbacAdminRouter.get("/users", (_req, res) => {
     const roleIds = (db.userRoles || [])
       .filter((ur) => Number(ur.userId) === Number(u.id))
       .map((ur) => Number(ur.roleId));
+    const effectiveRoleIds = resolveUserActiveRoles(db, u).map((r) => Number(r.id));
     const overrides = (db.userPermissionOverrides || []).filter(
       (o) => Number(o.userId) === Number(u.id)
     );
@@ -277,7 +279,9 @@ rbacAdminRouter.get("/users", (_req, res) => {
       approvalStatus: u.approvalStatus,
       disabled: u.disabled === true,
       isSuperAdmin: u.isSuperAdmin === true || u.role === "admin",
+      hasExplicitRoles: Boolean(u.hasExplicitRoles),
       roleIds,
+      effectiveRoleIds,
       overrides
     };
   });
@@ -334,6 +338,7 @@ rbacAdminRouter.put("/users/:userId/permissions", (req, res) => {
     ...(db.userPermissionOverrides || []).filter((o) => Number(o.userId) !== userId),
     ...nextOverrides
   ];
+  target.hasExplicitRoles = true;
 
   recordAudit(db, {
     req,

@@ -1,3 +1,4 @@
+import ErpIcon from "../components/ErpIcon";
 import { useEffect, useState } from "react";
 import { authFetch } from "../authFetch.js";
 
@@ -56,7 +57,9 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
         if (!selectedUserId && (uJson.users || []).length) {
           const first = uJson.users[0];
           setSelectedUserId(first.id);
-          setEditRoleIds(first.roleIds || []);
+          setEditRoleIds(
+            first.hasExplicitRoles ? (first.roleIds || []) : (first.effectiveRoleIds || first.roleIds || [])
+          );
           setEditOverrides(first.overrides || []);
         }
       }
@@ -97,7 +100,9 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
 
   const handleSelectUser = (user) => {
     setSelectedUserId(user.id);
-    setEditRoleIds(user.roleIds || []);
+    setEditRoleIds(
+      user.hasExplicitRoles ? (user.roleIds || []) : (user.effectiveRoleIds || user.roleIds || [])
+    );
     setEditOverrides(user.overrides || []);
     setNotice("");
     setErrorMsg("");
@@ -136,9 +141,18 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
       if (!res.ok) throw new Error(data.message || "Failed to save user permissions.");
       setUsersData((prev) =>
         prev.map((u) =>
-          u.id === selectedUser.id ? { ...u, roleIds: data.roleIds, overrides: data.overrides } : u
+          u.id === selectedUser.id
+            ? {
+                ...u,
+                hasExplicitRoles: true,
+                roleIds: data.roleIds,
+                effectiveRoleIds: data.roleIds,
+                overrides: data.overrides
+              }
+            : u
         )
       );
+      window.dispatchEvent(new CustomEvent("erms:rbac-updated"));
       setNotice(`Saved roles & permission overrides for ${selectedUser.email}.`);
     } catch (err) {
       setErrorMsg(err.message);
@@ -225,6 +239,7 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || "Failed to save matrix.");
       setNotice(`Saved ${grants.length} permissions for role "${selectedRole.name}".`);
+      window.dispatchEvent(new CustomEvent("erms:rbac-updated"));
     } catch (err) {
       setErrorMsg(err.message);
     }
@@ -249,6 +264,7 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
         return [...rest, data];
       });
       setNotice(`Module "${moduleKey}" is now ${nextEnabled ? "Enabled" : "Disabled"} for selected company.`);
+      window.dispatchEvent(new CustomEvent("erms:rbac-updated"));
     } catch (err) {
       setErrorMsg(err.message);
     }
@@ -267,7 +283,7 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
     <div className="settings-section-view">
       <div className="section-title-wrap">
         <span className="radar-kicker">Dynamic RBAC & Security Control</span>
-        <h2>👥 User, Role & Permission Management</h2>
+        <h2><ErpIcon name="users" /> User, Role & Permission Management</h2>
         <p className="section-sub">
           Configure custom roles, module permission matrix, per-user allow/deny overrides, company modules, and review read-only audit logs.
         </p>
@@ -275,10 +291,10 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
 
       <div className="master-subtab-bar" style={{ marginBottom: "16px" }}>
         {[
-          { id: "users", label: "👤 Users & Overrides" },
-          { id: "matrix", label: "🛡️ Roles & Permission Matrix" },
-          { id: "modules", label: "🧩 Company Modules" },
-          { id: "audit", label: "📜 Audit Logs" }
+          { id: "users", icon: "user", label: "Users & Overrides" },
+          { id: "matrix", icon: "shield", label: "Roles & Permission Matrix" },
+          { id: "modules", icon: "puzzle", label: "Company Modules" },
+          { id: "audit", icon: "history", label: "Audit Logs" }
         ].map((tab) => (
           <button
             key={tab.id}
@@ -286,19 +302,19 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
             className={`filter-btn ${subTab === tab.id ? "active" : ""}`}
             onClick={() => setSubTab(tab.id)}
           >
-            {tab.label}
+            <ErpIcon name={tab.icon} size={15} /> {tab.label}
           </button>
         ))}
       </div>
 
       {notice ? (
         <div className="drive-feedback-banner" style={{ marginBottom: "12px", borderColor: "#86efac", background: "#f0fdf4", color: "#166534" }}>
-          ✅ {notice}
+          <ErpIcon name="checkCircle" /> {notice}
         </div>
       ) : null}
       {errorMsg ? (
         <div className="drive-feedback-banner" style={{ marginBottom: "12px", borderColor: "#fca5a5", background: "#fef2f2", color: "#b91c1c" }}>
-          ❌ {errorMsg}
+          <ErpIcon name="xCircle" /> {errorMsg}
         </div>
       ) : null}
 
@@ -344,12 +360,26 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
                     className="filter-btn"
                     onClick={() => handleToggleUserStatus(selectedUser)}
                   >
-                    {selectedUser.disabled ? "✅ Activate User" : "⛔ Deactivate User"}
+                    {selectedUser.disabled ? (<><ErpIcon name="checkCircle" /> Activate User</>) : (<><ErpIcon name="ban" /> Deactivate User</>)}
                   </button>
                 </div>
 
                 <div style={{ marginTop: "12px" }}>
-                  <span className="drive-meta-label">Assigned Roles</span>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                    <span className="drive-meta-label">
+                      Assigned Roles ({selectedUser.hasExplicitRoles ? "Custom Admin Assignment" : "Default Role Active"})
+                    </span>
+                    {!selectedUser.isSuperAdmin ? (
+                      <button
+                        type="button"
+                        className="filter-btn"
+                        style={{ padding: "4px 10px", fontSize: "12px" }}
+                        onClick={() => setEditRoleIds([])}
+                      >
+                        <ErpIcon name="ban" /> Clear All Roles (Zero Access)
+                      </button>
+                    ) : null}
+                  </div>
                   <div className="rbac-chip-grid">
                     {roles.map((r) => {
                       const checked = editRoleIds.includes(r.id);
@@ -436,7 +466,7 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
 
                 <div style={{ marginTop: "14px" }}>
                   <button type="button" className="save-row-btn" onClick={handleSaveUserPermissions}>
-                    💾 Save User Roles & Overrides
+                    <ErpIcon name="save" /> Save User Roles & Overrides
                   </button>
                 </div>
               </>
@@ -483,12 +513,12 @@ export default function UserRolePermissionsWorkspace({ API_URL = "/api" }) {
                 </select>
                 {selectedRole && !selectedRole.isSystem ? (
                   <button type="button" className="filter-btn" onClick={() => handleDeleteRole(selectedRole)}>
-                    🗑️ Delete Role
+                    <ErpIcon name="trash" /> Delete Role
                   </button>
                 ) : null}
               </div>
               <button type="button" className="save-row-btn" onClick={handleSaveRoleMatrix}>
-                💾 Save Matrix for Role
+                <ErpIcon name="save" /> Save Matrix for Role
               </button>
             </div>
 

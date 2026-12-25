@@ -1,3 +1,4 @@
+import ErpIcon from "./components/ErpIcon";
 import { useEffect, useMemo, useState } from "react";
 import { API_URL, authFetch } from "./authFetch.js";
 import { openInvoicePdf, resolveCompanyForBill } from "./invoicePdf";
@@ -314,7 +315,7 @@ export default function InvoiceBuilderWorkspace({
     }
 
     if (status !== "Draft" && hasStockDeficit) {
-      alert("⚠️ Cannot confirm invoice: Requested quantity for one or more items exceeds available stock. Please reduce quantity or Save as Draft.");
+      alert("Cannot confirm invoice: Requested quantity for one or more items exceeds available stock. Please reduce quantity or Save as Draft.");
       return;
     }
 
@@ -395,13 +396,13 @@ export default function InvoiceBuilderWorkspace({
             ✕ Cancel
           </button>
           <button type="button" className="btn-secondary" onClick={handlePreviewPdf} disabled={saving}>
-            👁️ Preview PDF
+            <ErpIcon name="eye" /> Preview PDF
           </button>
           <button type="button" className="btn-secondary" onClick={() => handleSaveInvoice("Draft", false)} disabled={saving}>
-            💾 Save Draft
+            <ErpIcon name="save" /> Save Draft
           </button>
           <button type="button" className="btn-primary" onClick={() => handleSaveInvoice("Paid", true)} disabled={saving}>
-            {saving ? "Saving..." : "🚀 Save & Download PDF"}
+            {saving ? "Saving..." : (<><ErpIcon name="send" /> Save & Download PDF</>)}
           </button>
         </div>
       </div>
@@ -413,7 +414,7 @@ export default function InvoiceBuilderWorkspace({
           {/* SECTION 1: Invoice Information */}
           <div className="drawer-card-section" style={{ background: "#ffffff" }}>
             <div className="drawer-card-header">
-              <span className="section-icon">📜</span>
+              <span className="section-icon"><ErpIcon name="history" /></span>
               <h3>Section 1: Invoice Information</h3>
             </div>
 
@@ -472,7 +473,7 @@ export default function InvoiceBuilderWorkspace({
           <div className="drawer-card-section" style={{ background: "#ffffff" }}>
             <div className="drawer-card-header" style={{ justifyContent: "space-between" }}>
               <div className="drawer-card-header">
-                <span className="section-icon">👤</span>
+                <span className="section-icon"><ErpIcon name="user" /></span>
                 <h3>Section 2: Customer Selection</h3>
               </div>
               <button
@@ -502,14 +503,14 @@ export default function InvoiceBuilderWorkspace({
 
             {selectedCustomer ? (
               <div className="company-logo-upload-wrap" style={{ background: "#f1f5f9", marginTop: "8px" }}>
-                <div className="company-logo-preview" style={{ fontSize: "28px" }}>👤</div>
+                <div className="company-logo-preview" style={{ fontSize: "28px" }}><ErpIcon name="user" /></div>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", justifyContent: "space-between" }}>
                     <strong style={{ fontSize: "15px", color: "var(--ink)" }}>{selectedCustomer.name}</strong>
                     <span className="inv-badge badge-ok">Selected Client</span>
                   </div>
                   <p style={{ margin: "4px 0 0", fontSize: "12px", color: "var(--muted)" }}>
-                    📞 {selectedCustomer.phone || "N/A"} • 📍 {selectedCustomer.address || "No address specified"}
+                    <ErpIcon name="phone" /> {selectedCustomer.phone || "N/A"} • <ErpIcon name="pin" /> {selectedCustomer.address || "No address specified"}
                   </p>
                 </div>
               </div>
@@ -524,7 +525,7 @@ export default function InvoiceBuilderWorkspace({
           <div className="drawer-card-section" style={{ background: "#ffffff" }}>
             <div className="drawer-card-header" style={{ justifyContent: "space-between" }}>
               <div className="drawer-card-header">
-                <span className="section-icon">📦</span>
+                <span className="section-icon"><ErpIcon name="package" /></span>
                 <h3>Section 3: Product Search & Line Items Table</h3>
               </div>
               <button type="button" className="quick-act-btn btn-stock-in" onClick={addEmptyRow}>
@@ -534,7 +535,7 @@ export default function InvoiceBuilderWorkspace({
 
             {/* Product Quick Search Bar */}
             <div className="inventory-search-wrap" style={{ marginBottom: "16px", position: "relative" }}>
-              <span className="search-icon">🔍</span>
+              <span className="search-icon"><ErpIcon name="search" /></span>
               <input
                 type="text"
                 className="inventory-search-input"
@@ -663,7 +664,7 @@ export default function InvoiceBuilderWorkspace({
                             onClick={() => duplicateRow(idx)}
                             title="Duplicate Row"
                           >
-                            📋
+                            <ErpIcon name="clipboard" />
                           </button>
                           {calculatedItems.length > 1 ? (
                             <button
@@ -672,7 +673,7 @@ export default function InvoiceBuilderWorkspace({
                               onClick={() => deleteRow(idx)}
                               title="Delete Row"
                             >
-                              🗑️
+                              <ErpIcon name="trash" />
                             </button>
                           ) : null}
                         </div>
@@ -687,7 +688,7 @@ export default function InvoiceBuilderWorkspace({
           {/* SECTION 4: Notes & Terms */}
           <div className="drawer-card-section" style={{ background: "#ffffff" }}>
             <div className="drawer-card-header">
-              <span className="section-icon">📝</span>
+              <span className="section-icon"><ErpIcon name="edit" /></span>
               <h3>Section 4: Notes & Terms</h3>
             </div>
 
@@ -727,7 +728,7 @@ export default function InvoiceBuilderWorkspace({
         <div className="builder-right-sticky" style={{ position: "sticky", top: "16px" }}>
           <div className="drawer-card-section" style={{ background: "#ffffff", boxShadow: "var(--shadow-md)" }}>
             <div className="drawer-card-header">
-              <span className="section-icon">💰</span>
+              <span className="section-icon"><ErpIcon name="wallet" /></span>
               <h3>Invoice Summary</h3>
             </div>
 
@@ -808,7 +809,7 @@ export default function InvoiceBuilderWorkspace({
                 onClick={() => handleSaveInvoice("Paid", true)}
                 disabled={saving}
               >
-                {saving ? "Saving..." : "🚀 Save & Download PDF"}
+                {saving ? "Saving..." : (<><ErpIcon name="send" /> Save & Download PDF</>)}
               </button>
 
               <button
@@ -818,7 +819,7 @@ export default function InvoiceBuilderWorkspace({
                 onClick={() => handleSaveInvoice("Paid", false)}
                 disabled={saving}
               >
-                ✅ Save Invoice Only
+                <ErpIcon name="checkCircle" /> Save Invoice Only
               </button>
 
               <button
@@ -828,7 +829,7 @@ export default function InvoiceBuilderWorkspace({
                 onClick={() => handleSaveInvoice("Draft", false)}
                 disabled={saving}
               >
-                💾 Save as Draft
+                <ErpIcon name="save" /> Save as Draft
               </button>
 
               <button
@@ -852,7 +853,7 @@ export default function InvoiceBuilderWorkspace({
             <div className="modal-head">
               <div>
                 <span className="kicker">Quick Client Registration</span>
-                <h2>👤 + Quick Add Customer</h2>
+                <h2><ErpIcon name="user" /> + Quick Add Customer</h2>
               </div>
               <button type="button" className="close-modal-btn" onClick={() => setIsQuickCustomerOpen(false)}>✕</button>
             </div>

@@ -1,17 +1,17 @@
 import { Router } from "express";
-import { authorize } from "../middleware/rbac.js";
+import { requirePermission } from "../middleware/rbac.js";
 import { nextId, readDb, writeDb } from "../data/store.js";
 import { getRequestedCompanyId, resolveCompany, scopeRecords } from "../services/companyScope.js";
 
 export const inventoryRouter = Router();
 
-inventoryRouter.get("/", authorize("technician"), (req, res) => {
+inventoryRouter.get("/", requirePermission("inventory", "view"), (req, res) => {
   const db = readDb();
   const active = db.inventory.filter((entry) => !entry.isDeleted);
   res.json(scopeRecords(active, getRequestedCompanyId(req)));
 });
 
-inventoryRouter.post("/", authorize("technician"), (req, res) => {
+inventoryRouter.post("/", requirePermission("inventory", "create"), (req, res) => {
   const db = readDb();
   const company = resolveCompany(db, req.body.companyId);
   if (!company) {
@@ -36,7 +36,7 @@ inventoryRouter.post("/", authorize("technician"), (req, res) => {
   res.status(201).json(item);
 });
 
-inventoryRouter.put("/:id", authorize("technician"), (req, res) => {
+inventoryRouter.put("/:id", requirePermission("inventory", "edit"), (req, res) => {
   const db = readDb();
   const id = Number(req.params.id);
   const item = db.inventory.find((entry) => entry.id === id);
@@ -61,7 +61,7 @@ inventoryRouter.put("/:id", authorize("technician"), (req, res) => {
   res.json(item);
 });
 
-inventoryRouter.delete("/:id", authorize("technician"), (req, res) => {
+inventoryRouter.delete("/:id", requirePermission("inventory", "delete"), (req, res) => {
   const db = readDb();
   const id = Number(req.params.id);
   const item = db.inventory.find((entry) => entry.id === id);
